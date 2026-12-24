@@ -1,0 +1,26 @@
+[package]
+name = "batch-stt"
+version = "0.0.1"
+edition = "2024"
+description = "PoC: Whisper on Apple MLX from Rust, without Python"
+publish = false
+
+[dependencies]
+anyhow = "1"
+base64 = "0.23"
+clap = { version = "4", features = ["derive"] }
+fancy-regex = "0.22"
+flate2 = { version = "1", default-features = false, features = ["zlib"] }
+half = "2"
+memmap2 = "0.9"
+# metal-jit: ships only the few always-needed GPU kernels (about 3 MB instead of 214 MB);
+# macOS compiles the others on first use and caches them.
+# Pinned commit: brings MLX 0.32.4; crates.io 0.34.0 still builds 0.32.2.
+mlx-rs = { git = "https://github.com/oxiglade/mlx-rs", rev = "f64029a0cfb778fd9fba5309e31b08c7450ddde7", features = ["metal-jit"] }
+rubato = "5"
+serde_json = "1"
+symphonia = { version = "0.6", features = ["all"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[profile.release]
+strip = true

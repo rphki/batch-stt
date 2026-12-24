@@ -1,0 +1,6 @@
+[env]
+CMAKE = { value = ".deps/cmake/cmake/data/bin/cmake", relative = true } # from scripts/setup.sh
+# scripts/build.sh copies mlx.metallib from here to the program.
+MLX_RS_METAL_PATH = { value = "target/metallib", relative = true }
+# Lowest version with GPU kernels for the M5's neural accelerators.
+MACOSX_DEPLOYMENT_TARGET = "26.2"

@@ -1,0 +1,16 @@
+[package]
+name = "batch-stt-archive"
+version = "0.1.0"
+edition = "2024"
+description = "Reads and edits folders of recordings with Whisper transcripts"
+publish = false
+
+[dependencies]
+ammonia = "4"
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+symphonia = { version = "0.6", features = ["all"] }
+tempfile = "3"
+thiserror = "2"
+unicode-normalization = "0.1"

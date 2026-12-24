@@ -1,0 +1,48 @@
+:root {
+  color-scheme: light dark;
+  --side: light-dark(#eceef0, #202326);
+  --bg: light-dark(#f8f9fa, #17191b);
+  --pane: light-dark(#ffffff, #1f2225);
+  --line: light-dark(#d9dde1, #33383d);
+  --ink: light-dark(#1d2125, #eceef0);
+  --mute: light-dark(#5b636b, #a3abb3);
+  --accent: light-dark(#b4500f, #f0955a);
+  --on-accent: light-dark(#ffffff, #23140a);
+  --wash: light-dark(#fbeadd, #3a291e);
+  --hover: light-dark(rgb(30 40 50 / 5%), rgb(255 255 255 / 5%));
+  --selected: light-dark(#dfe3e7, #363c42);
+  --ai: light-dark(#2a5cad, #94b8f2);
+  --ai-wash: light-dark(#e3ecfa, #25324a);
+  --wave: light-dark(#b9c0c7, #535b63);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+}
+
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: default; }
+button:disabled { opacity: 0.45; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input[type='checkbox'] { accent-color: var(--accent); }
+
+.button {
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--pane);
+  white-space: nowrap;
+}
+.button.small { height: 30px; padding: 0 10px; border-radius: 7px; font-size: 13px; }
+.button.quiet { border-color: transparent; background: transparent; color: var(--mute); }
+.button.primary { border-color: transparent; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+select { padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--pane); }
+.button.ai { display: flex; align-items: center; gap: 7px; border-color: transparent; background: var(--ai-wash); color: var(--ai); font-weight: 600; }
+.button[aria-pressed='true'] { border-color: var(--accent); background: var(--wash); }
+.button:not(.primary):hover:enabled { background-image: linear-gradient(var(--hover), var(--hover)); }

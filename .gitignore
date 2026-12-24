@@ -1,0 +1,55 @@
+# Built
+target/
+node_modules/
+dist/
+/viewer/src-tauri/gen/schemas/
+*.metallib
+*.dylib
+/.deps/
+
+# Whisper models
+*.npz
+!/assets/mel_filters.npz
+*.safetensors
+*.gguf
+ggml-*.bin
+
+# Recordings and what is made from them. Never commit private dictations.
+/samples/
+*.wav
+*.mp3
+*.m4a
+*.mp4
+*.aac
+*.flac
+*.ogg
+*.opus
+*.wma
+*.aif
+*.aiff
+*.caf
+*.amr
+*.3gp
+*.3ga
+*.m4v
+*.mov
+*.mkv
+*.webm
+*.avi
+*.edits.json
+*.ai.json
+batch-stt.log
+
+# Packages
+*.zip
+*.dmg
+*.msi
+
+# Local settings and personal scripts
+.DS_Store
+.idea/
+.vscode/
+.env
+.env.*
+.claude/settings.local.json
+/start-llama.sh
