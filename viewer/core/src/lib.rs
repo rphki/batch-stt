@@ -1,7 +1,7 @@
 //! Folders of recordings with their Whisper transcripts.
 //!
 //! For `interview.m4a` the archive holds, next to the audio:
-//! - `interview.json`: the Whisper result, never written here
+//! - `interview.json`: the Whisper result, written only by a (new) transcription
 //! - `interview.txt`: the plain text, rewritten only on request
 //! - `interview.edits.json`: corrections and marks, see [`edits`]
 //! - `interview.ai.json`: texts from a language model, see [`ai`]
@@ -10,6 +10,8 @@ pub mod ai;
 pub mod audio;
 pub mod edits;
 pub mod library;
+#[cfg(target_os = "macos")]
+mod system;
 pub mod transcript;
 
 use std::io::Write;
@@ -28,6 +30,9 @@ pub enum Error {
     UnknownItem(String),
     #[error("audio: {0}")]
     Audio(String),
+    /// Neither this program nor the operating system knows the sound format.
+    #[error("unknown sound format: {0}")]
+    Unreadable(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Compares the Rust PoC with today's Python batch-stt: scripts/compare.sh AUDIO [MODEL] [LANGUAGE] [RUNS]
+# Compares the Rust program with today's Python batch-stt: scripts/compare.sh AUDIO [MODEL] [LANGUAGE] [RUNS]
 set -eu
 cd "${0:A:h}/.."
 audio=$1 model=${2:-mlx-community/whisper-large-v3-mlx} language=${3:-de} runs=${4:-2}

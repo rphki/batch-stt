@@ -9,13 +9,19 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
 mod ai;
+mod convert;
 
 use batch_stt_ai::Service;
 use batch_stt_archive::audio;
 use batch_stt_archive::library::{Detail, Folder, Item, Library};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, State};
+use tauri::menu::{Menu, MenuItem};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
+
+/// Settings and keys of the time when this program could only show recordings.
+const OLD_IDENTIFIER: &str = "com.rphki.batch-stt-viewer";
 
 /// Converted recordings are kept this long.
 const CACHE_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
@@ -41,9 +47,14 @@ impl Settings {
     }
 
     fn load(app: &AppHandle) -> Self {
+        let read = |path: PathBuf| fs::read_to_string(path).ok();
+        // Until something is saved under the new name, the old settings count.
         Self::path(app)
             .ok()
-            .and_then(|p| fs::read_to_string(p).ok())
+            .and_then(|new| {
+                let old = new.parent()?.with_file_name(OLD_IDENTIFIER).join("settings.json");
+                read(new).or_else(|| read(old))
+            })
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default()
     }
@@ -180,6 +191,54 @@ fn converted_audio(app: AppHandle, archive: State<Archive>, id: String) -> Answe
     Ok(to)
 }
 
+#[tauri::command]
+fn version(app: AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
+/// The pages the program links to. The window can open no others.
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Link {
+    Repo,
+    Rphki,
+    Customwebcode,
+}
+
+#[tauri::command]
+fn open_link(app: AppHandle, link: Link) -> Answer<()> {
+    let url = match link {
+        Link::Repo => "https://github.com/rphki/batch-stt",
+        Link::Rphki => "https://rphki.com",
+        Link::Customwebcode => "https://customwebcode.com",
+    };
+    app.opener().open_url(url, None::<&str>).map_err(text)
+}
+
+const ABOUT: &str = "about";
+
+const QUIT: &str = "quit";
+
+/// The usual menu, but "About" opens the window's own page with links and licenses, and "Quit"
+/// asks like closing the window does.
+fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let menu = Menu::default(app)?;
+    #[cfg(target_os = "macos")]
+    if let Some(first) = menu.items()?.first().and_then(|i| i.as_submenu()) {
+        first.remove_at(0)?;
+        first.insert(&MenuItem::with_id(app, ABOUT, "About BatchSTT", true, None::<&str>)?, 0)?;
+        first.remove_at(first.items()?.len() - 1)?;
+        first.append(&MenuItem::with_id(app, QUIT, "Quit BatchSTT", true, Some("Cmd+Q"))?)?;
+    }
+    Ok(menu)
+}
+
+/// Whether the window now asks before the program ends: the recording in progress would have to
+/// start again.
+fn ask_first(app: &AppHandle) -> bool {
+    app.state::<convert::Converter>().running() && app.emit("closing", ()).is_ok()
+}
+
 fn cache_dir(app: &AppHandle) -> Answer<PathBuf> {
     Ok(app.path().app_cache_dir().map_err(text)?.join("audio"))
 }
@@ -201,8 +260,25 @@ fn clear_old(dir: &Path) {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .menu(menu)
+        .on_menu_event(|app, event| {
+            if event.id() == ABOUT {
+                let _ = app.emit(ABOUT, ());
+            } else if event.id() == QUIT && !ask_first(app) {
+                app.exit(0);
+            }
+        })
         .manage(Archive::default())
         .manage(ai::Jobs::default())
+        .manage(convert::Converter::default())
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && ask_first(window.app_handle())
+            {
+                api.prevent_close();
+            }
+        })
         .setup(|app| {
             if let Ok(dir) = cache_dir(app.handle()) {
                 clear_old(&dir);
@@ -223,6 +299,8 @@ fn main() {
             audio_path,
             peaks,
             converted_audio,
+            version,
+            open_link,
             ai::ai_services,
             ai::ai_add_service,
             ai::ai_models,
@@ -233,7 +311,11 @@ fn main() {
             ai::ai_compile,
             ai::ai_cancel,
             ai::ai_undo,
-            ai::save_markdown
+            ai::save_markdown,
+            convert::convert_models,
+            convert::convert_start,
+            convert::convert_stop,
+            convert::quit
         ])
         .run(tauri::generate_context!())
         .expect("the window could not be opened");

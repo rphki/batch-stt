@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Item } from './api';
+  import { convert } from './convert.svelte';
   import Icon from './Icon.svelte';
   import { formatDate, formatNumber, t } from './i18n';
 
@@ -12,8 +13,9 @@
     hasNote: boolean;
     showNote: boolean;
     onpick: (id: string) => void;
+    onconvert: (id: string) => void;
   }
-  let { title, items, current, query = $bindable(), onlyStar = $bindable(), hasNote, showNote = $bindable(), onpick }: Props = $props();
+  let { title, items, current, query = $bindable(), onlyStar = $bindable(), hasNote, showNote = $bindable(), onpick, onconvert }: Props = $props();
 
   // Archives hold thousands of recordings: only the visible rows exist.
   const ROW = 96;
@@ -50,12 +52,22 @@
   <div class="scroll" bind:this={scroller} bind:clientHeight={height} onscroll={() => (top = scroller.scrollTop)}>
     <div style:height="{items.length * ROW}px" style:padding-top="{first * ROW}px">
       {#each visible as item (item.id)}
-        <button class={['item', { on: item.id === current }]} style:height="{ROW}px" aria-pressed={item.id === current} onclick={() => onpick(item.id)}>
-          <span class={['dot', { open: item.ready && !item.done }]}></span>
-          <span class="name"><b>{item.title}</b>{#if item.important}<Icon name="star" label={t('star')} />{/if}</span>
-          <span class="date">{formatDate(item.modified)}</span>
-          <span class="preview">{item.ready ? item.preview : t('notReady')}</span>
-        </button>
+        <div class={['row', { on: item.id === current }]} style:height="{ROW}px">
+          <button class="item" aria-pressed={item.id === current} onclick={() => onpick(item.id)}>
+            <span class={['dot', { open: item.ready && !item.done }]}></span>
+            <span class="name"><b>{item.title}</b>{#if item.important}<Icon name="star" label={t('star')} />{/if}</span>
+            <span class="date">{formatDate(item.modified)}</span>
+            <span class="preview">
+              {#if convert.active?.id === item.id}{t('nowConverting', { n: Math.round(convert.progress * 100) })}
+              {:else if convert.busy(item.id)}{t('convertWaits')}
+              {:else}{item.ready ? item.preview : t('notReady')}{/if}
+            </span>
+          </button>
+          <!-- With a text file in the way, the reader asks first. -->
+          {#if !item.ready && !item.has_text && !convert.busy(item.id) && convert.models.length}
+            <button class="button small go" disabled={convert.stopping} aria-label={t('convertItem', { name: item.title })} onclick={() => onconvert(item.id)}>{t('convert')}</button>
+          {/if}
+        </div>
       {/each}
     </div>
     {#if !items.length}<p>{t('nothing')}</p>{/if}
@@ -72,9 +84,11 @@
   .filters { display: flex; gap: 8px; }
   .scroll { flex: 1; min-height: 0; overflow: auto; }
   p { margin: 0; padding: 20px 18px; color: var(--mute); }
-  .item { display: grid; grid-template-columns: 8px minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 8px; width: 100%; padding: 11px 16px 8px 10px; border: 0; border-bottom: 1px solid var(--line); background: transparent; text-align: left; overflow: hidden; }
-  .item:hover { background: var(--hover); }
-  .item.on { background: var(--wash); }
+  .item { display: grid; grid-template-columns: 8px minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 8px; width: 100%; height: 100%; padding: 11px 16px 8px 10px; border: 0; background: transparent; text-align: left; overflow: hidden; }
+  .row { position: relative; border-bottom: 1px solid var(--line); }
+  .row:hover { background: var(--hover); }
+  .row.on { background: var(--wash); }
+  .go { position: absolute; right: 14px; bottom: 12px; }
   .item > :not(.dot) { grid-column: 2; }
   .dot { grid-row: 1; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; }
   .dot.open { background: var(--accent); }

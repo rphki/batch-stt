@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "BatchSTT Viewer",
+  "productName": "BatchSTT",
   "version": "0.1.0",
-  "identifier": "com.rphki.batch-stt-viewer",
+  "identifier": "com.rphki.batch-stt",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "BatchSTT Viewer",
+        "title": "BatchSTT",
         "width": 1360,
         "height": 860,
         "minWidth": 900,
@@ -20,15 +20,19 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob: asset: http://asset.localhost; connect-src ipc: http://ipc.localhost asset: http://asset.localhost",
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob: asset: http://asset.localhost; connect-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost",
       "assetProtocol": { "enable": true, "scope": [] }
     }
   },
   "bundle": {
     "active": true,
-    "targets": ["app"],
+    "targets": ["app", "dmg"],
     "category": "Productivity",
-    "macOS": { "minimumSystemVersion": "14.0" },
+    "macOS": {
+      "signingIdentity": "-",
+      "minimumSystemVersion": "26.2",
+      "files": { "Resources/mlx.metallib": "../../target/metallib/mlx.metallib" }
+    },
     "copyright": "Copyright 2026 Raphael Kirchner",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
   }

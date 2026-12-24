@@ -1,30 +1,26 @@
-# BatchSTT Viewer
+# Die App
 
-Liest Ordner mit Aufnahmen, die BatchSTT schon umgewandelt hat: ansehen, Abschnitt für Abschnitt abspielen, korrigieren, mit KI bereinigen und zu einem Text zusammenfassen.
+Zwei Ansichten in einem Fenster: Aufnahmen umwandeln, und das Ergebnis Abschnitt für Abschnitt anhören, korrigieren, mit KI bereinigen und zu einem Text zusammenfassen. Bauen: siehe [README](../README.md) eine Ebene höher.
 
-## Bauen
-
-Braucht Node und Rust.
-
-    npm install
-    npx tauri build            # Programm unter target/release/bundle/macos/
-    npx tauri dev              # zum Entwickeln
-    cargo test -p batch-stt-archive -p batch-stt-ai
+    npm run check                                   # Oberfläche prüfen
+    cargo test -p batch-stt-archive -p batch-stt-ai -p batch-stt-whisper
 
 ## Dateien neben der Aufnahme
 
-- `<Name>.json`: Ergebnis von Whisper, wird nie verändert.
-- `<Name>.edits.json`: Korrekturen, erledigt, wichtig. Gleiches Format wie im PHP-Prototyp.
+- `<Name>.json`: Ergebnis von Whisper. Nur eine neue Umwandlung ersetzt es.
+- `<Name>.edits.json`: Korrekturen, erledigt, wichtig. Passt eine Korrektur nach einer neuen Umwandlung nicht mehr, steht sie dort unter `replaced`.
 - `<Name>.ai.json`: was die KI geändert hat, und das Textkompilat. Löschen stellt den Zustand ohne KI wieder her.
-- `<Name>.txt`: wird nur mit „Textdatei neu schreiben“ überschrieben.
+- `<Name>.txt`: der Text von Whisper. Überschrieben wird er nur von einer neuen Umwandlung und mit „Textdatei neu schreiben“.
 - `.index.html`: Notiz zum Ordner, wird nur gelesen.
 
 ## Aufbau
 
-- `core/`: Dateien lesen und schreiben, Suche, Töne (Symphonia)
+- `core/`: Dateien lesen und schreiben, Suche, Töne (Symphonia, sonst über macOS)
 - `ai/`: Sprachmodelle, Aufträge an sie und Prüfung ihrer Antworten; liest und schreibt keine Dateien
-- `src-tauri/`: Fenster und Befehle
+- `whisper/`: Umwandlung hinter einer gemeinsamen Schnittstelle, bisher mit MLX, und Laden der Modelle
+- `src-tauri/`: Fenster und Befehle, Warteschlange der Umwandlung
 - `src/`: Oberfläche (Svelte)
+- `licenses/`: Lizenztexte, die `scripts/licenses.mjs` nicht selbst findet
 
 ## KI-Dienste
 

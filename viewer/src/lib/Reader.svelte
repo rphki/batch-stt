@@ -3,6 +3,7 @@
   import type { Detail, Item, Segment } from './api';
   import { ai, type Job } from './ai.svelte';
   import * as api from './api';
+  import { convert } from './convert.svelte';
   import Compare from './Compare.svelte';
   import Icon from './Icon.svelte';
   import { formatDate, formatTime, t } from './i18n';
@@ -16,8 +17,9 @@
     onchange: (detail: Detail) => void;
     onerror: (error: unknown) => void;
     onsetup: () => void;
+    onconvert: (id: string) => void;
   }
-  let { item, detail, onchange, onerror, onsetup }: Props = $props();
+  let { item, detail, onchange, onerror, onsetup, onconvert }: Props = $props();
 
   // This component is created anew for each recording.
   // svelte-ignore state_referenced_locally
@@ -249,7 +251,18 @@
 
 <div class="scroll">
   {#if !item.ready}
-    <p class="pending">{t('notReadyLong')}</p>
+    <div class="pending">
+      <p>{t('notReadyLong')}{#if item.has_text}{' '}{t('convertAskText')}{/if}</p>
+      {#if convert.entry(id)?.state === 'active'}
+        <p role="status">{t('nowConverting', { n: Math.round(convert.progress * 100) })}</p>
+        <p>{convert.live}</p>
+      {:else if convert.busy(id)}
+        <p role="status">{t('convertWaits')}</p>
+      {:else if convert.models.length}
+        {#if convert.entry(id)?.reason}<p role="alert">{convert.entry(id)?.reason}</p>{/if}
+        <button class="button primary" disabled={convert.stopping} onclick={() => onconvert(id)}>{t('convert')}</button>
+      {/if}
+    </div>
   {:else if tab === 'text'}
     <p class="file">{detail.text}</p>
   {:else if tab === 'kompilat'}

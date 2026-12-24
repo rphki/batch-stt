@@ -1,12 +1,16 @@
-//! Decodes recordings, for the waveform and for formats the web view cannot play.
+//! Decodes recordings: for Whisper, for the waveform and for formats the web view cannot play.
+//!
+//! Symphonia reads the free formats. The operating system reads the rest, above all AAC.
 
 use std::fs::File;
 use std::io::{BufWriter, Seek, SeekFrom, Write};
 use std::path::Path;
 
-use symphonia::core::codecs::audio::AudioDecoderOptions;
+use rubato::audioadapter_buffers::owned::InterleavedOwned;
+use rubato::{Fft, FixedSync, Resampler, WindowFunction};
+use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
 use symphonia::core::errors::Error as DecodeError;
-use symphonia::core::formats::{FormatOptions, TrackType, probe::Hint};
+use symphonia::core::formats::{FormatOptions, FormatReader, TrackType, probe::Hint};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 
@@ -15,64 +19,122 @@ use crate::{Error, Result, io};
 /// Speech needs no more; halves the size of converted 44.1 and 48 kHz recordings.
 const ENOUGH_RATE: u32 = 32_000;
 
+/// What Whisper expects.
+pub const SPEECH_RATE: usize = 16_000;
+
 fn audio(e: impl std::fmt::Display) -> Error {
     Error::Audio(e.to_string())
 }
 
-/// Passes mono samples and their rate to `sink`, packet by packet.
-fn decode(path: &Path, mut sink: impl FnMut(&[f32], u32) -> Result<()>) -> Result<()> {
-    let file = File::open(path).map_err(io(path))?;
-    let mut hint = Hint::new();
-    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-        hint.with_extension(&ext.to_lowercase());
-    }
-    let mut format = symphonia::default::get_probe()
-        .probe(
-            &hint,
-            MediaSourceStream::new(Box::new(file), Default::default()),
-            FormatOptions::default(),
-            MetadataOptions::default(),
-        )
-        .map_err(audio)?;
-    let track = format
-        .default_track(TrackType::Audio)
-        .ok_or_else(|| audio("no audio track"))?;
-    let id = track.id;
-    let params = track.codec_params.as_ref().and_then(|p| p.audio());
-    let mut decoder = symphonia::default::get_codecs()
-        .make_audio_decoder(
-            params.ok_or_else(|| audio("unknown codec"))?,
-            &AudioDecoderOptions::default(),
-        )
-        .map_err(audio)?;
+/// Averages interleaved channels.
+pub(crate) fn mix(samples: &[f32], channels: usize, mono: &mut Vec<f32>) {
+    mono.clear();
+    mono.extend(
+        samples
+            .chunks_exact(channels)
+            .map(|f| f.iter().sum::<f32>() / channels as f32),
+    );
+}
 
-    let (mut samples, mut mono) = (Vec::<f32>::new(), Vec::<f32>::new());
-    let mut any = false;
-    while let Some(packet) = format.next_packet().map_err(audio)? {
-        if packet.track_id != id {
-            continue;
-        }
-        let decoded = match decoder.decode(&packet) {
-            Ok(decoded) => decoded,
-            Err(DecodeError::DecodeError(_)) => continue, // skip damaged packets
-            Err(e) => return Err(audio(e)),
-        };
-        let channels = decoded.num_planes();
-        if channels == 0 {
-            continue;
-        }
-        let rate = decoded.spec().rate();
-        decoded.copy_to_vec_interleaved(&mut samples);
-        mono.clear();
-        mono.extend(
-            samples
-                .chunks_exact(channels)
-                .map(|f| f.iter().sum::<f32>() / channels as f32),
-        );
-        any = true;
-        sink(&mono, rate)?;
+/// Passes mono samples and their rate to `sink`, piece by piece.
+fn decode(path: &Path, mut sink: impl FnMut(&[f32], u32) -> Result<()>) -> Result<()> {
+    match Known::open(path) {
+        Ok(known) => known.decode(sink),
+        #[cfg(target_os = "macos")]
+        Err(Error::Unreadable(_)) => crate::system::decode(path, &mut sink),
+        Err(e) => Err(e),
     }
-    if any { Ok(()) } else { Err(audio("no audio")) }
+}
+
+/// A recording in a format that Symphonia reads.
+struct Known {
+    format: Box<dyn FormatReader>,
+    decoder: Box<dyn AudioDecoder>,
+    track: u32,
+}
+
+impl Known {
+    fn open(path: &Path) -> Result<Self> {
+        let unreadable = |e: &dyn std::fmt::Display| Error::Unreadable(e.to_string());
+        let file = File::open(path).map_err(io(path))?;
+        let mut hint = Hint::new();
+        if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+            hint.with_extension(&ext.to_lowercase());
+        }
+        let format = symphonia::default::get_probe()
+            .probe(
+                &hint,
+                MediaSourceStream::new(Box::new(file), Default::default()),
+                FormatOptions::default(),
+                MetadataOptions::default(),
+            )
+            .map_err(|e| unreadable(&e))?;
+        let track = format
+            .default_track(TrackType::Audio)
+            .ok_or_else(|| unreadable(&"no audio track"))?;
+        let params = track.codec_params.as_ref().and_then(|p| p.audio());
+        let decoder = symphonia::default::get_codecs()
+            .make_audio_decoder(
+                params.ok_or_else(|| unreadable(&"unknown codec"))?,
+                &AudioDecoderOptions::default(),
+            )
+            .map_err(|e| unreadable(&e))?;
+        Ok(Self { track: track.id, decoder, format })
+    }
+
+    fn decode(mut self, mut sink: impl FnMut(&[f32], u32) -> Result<()>) -> Result<()> {
+        let (mut samples, mut mono) = (Vec::<f32>::new(), Vec::<f32>::new());
+        let mut any = false;
+        while let Some(packet) = self.format.next_packet().map_err(audio)? {
+            if packet.track_id != self.track {
+                continue;
+            }
+            let decoded = match self.decoder.decode(&packet) {
+                Ok(decoded) => decoded,
+                Err(DecodeError::DecodeError(_)) => continue, // skip damaged packets
+                Err(e) => return Err(audio(e)),
+            };
+            let channels = decoded.num_planes();
+            if channels == 0 {
+                continue;
+            }
+            let rate = decoded.spec().rate();
+            decoded.copy_to_vec_interleaved(&mut samples);
+            mix(&samples, channels, &mut mono);
+            any = true;
+            sink(&mono, rate)?;
+        }
+        if any { Ok(()) } else { Err(audio("no audio")) }
+    }
+}
+
+/// The whole recording as Whisper wants it: mono, 16 kHz, from -1 to 1.
+pub fn speech(path: &Path) -> Result<Vec<f32>> {
+    let (mut all, mut all_rate) = (Vec::new(), None);
+    decode(path, |mono, rate| {
+        if *all_rate.get_or_insert(rate) != rate {
+            return Err(audio("the sample rate changes within the recording"));
+        }
+        all.extend_from_slice(mono);
+        Ok(())
+    })?;
+    let rate = all_rate.unwrap_or_default() as usize;
+    let mut samples = if rate == SPEECH_RATE { all } else { resample(all, rate)? };
+    // The Python program gets 16-bit samples from ffmpeg; round the same way.
+    for s in &mut samples {
+        *s = (*s * 32768.0).round_ties_even().clamp(-32768.0, 32767.0) / 32768.0;
+    }
+    Ok(samples)
+}
+
+fn resample(samples: Vec<f32>, rate: usize) -> Result<Vec<f32>> {
+    let len = samples.len();
+    let input = InterleavedOwned::new_from(samples, 1, len).map_err(audio)?;
+    let window = WindowFunction::BlackmanHarris2;
+    let mut resampler =
+        Fft::<f32>::new_custom(rate, SPEECH_RATE, 4096, 1, 1, window, FixedSync::Both).map_err(audio)?;
+    let output = resampler.process_all(&input, len, None).map_err(audio)?;
+    Ok(output.take_data())
 }
 
 /// Loudness over the whole recording in `count` steps, from 0 to 100.
@@ -198,5 +260,47 @@ mod tests {
         assert_eq!(bytes.len(), 44 + 88_200);
         assert_eq!(peaks(&to, 10).unwrap(), peaks(&from, 10).unwrap());
         assert!(to_wav(&dir.path().join("none.wav"), &to).is_err());
+    }
+
+    #[test]
+    fn speech_is_16_khz_mono() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.wav");
+        tone(&path);
+        let samples = speech(&path).unwrap();
+        assert!(samples.len().abs_diff(32_000) < 10, "{}", samples.len());
+        let loudest = |s: &[f32]| s.iter().fold(0f32, |m, v| m.max(v.abs()));
+        assert!(loudest(&samples[..15_000]) < 0.01);
+        assert!((loudest(&samples[17_000..31_000]) - 0.5).abs() < 0.02);
+    }
+
+    #[test]
+    fn an_unknown_format_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.wma");
+        std::fs::write(&path, [7; 5000]).unwrap();
+        assert!(matches!(speech(&path), Err(Error::Unreadable(_))));
+    }
+
+    /// AAC goes through the system, whatever the file is called.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_system_reads_aac() {
+        let dir = tempfile::tempdir().unwrap();
+        let wav = dir.path().join("a.wav");
+        tone(&wav);
+        for (kind, name) in [("m4af", "a.m4a"), ("mp4f", "a.mp4"), ("3gpp", "a.3ga"), ("adts", "a.aac")] {
+            let path = dir.path().join(name);
+            let made = std::process::Command::new("/usr/bin/afconvert")
+                .args(["-f", kind, "-d", "aac"])
+                .args([&wav, &path])
+                .status()
+                .unwrap();
+            assert!(made.success());
+            assert!(matches!(Known::open(&path), Err(Error::Unreadable(_))), "{name} was read here");
+            assert!(speech(&path).unwrap().len().abs_diff(32_000) < 2_000, "{name}");
+            let p = peaks(&path, 10).unwrap();
+            assert!(p[0] < 5 && p[8] > 80, "{name}: {p:?}");
+        }
     }
 }

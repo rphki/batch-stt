@@ -115,6 +115,25 @@ impl Edits {
             .filter_map(|v| v.get("text")?.as_str())
     }
 
+    /// Moves the corrections whose key does not pass `keep` to the list "replaced", where they do
+    /// nothing but are not lost. Returns whether there were any.
+    pub fn set_aside(&mut self, keep: impl Fn(&str) -> bool) -> bool {
+        let Some(Value::Object(edits)) = self.doc.get_mut("edits") else {
+            return false;
+        };
+        let (kept, aside): (Map<_, _>, Map<_, _>) =
+            std::mem::take(edits).into_iter().partition(|(key, _)| keep(key));
+        *edits = kept;
+        if aside.is_empty() {
+            return false;
+        }
+        match self.doc.entry("replaced").or_insert_with(|| json!([])) {
+            Value::Array(list) => list.push(Value::Object(aside)),
+            other => *other = json!([other.take(), aside]),
+        }
+        true
+    }
+
     /// `None` goes back to the original.
     pub fn set_text(&mut self, key: &str, text: Option<&str>) {
         let edits = self.doc.entry("edits").or_insert_with(|| json!({}));

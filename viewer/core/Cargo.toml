@@ -10,7 +10,17 @@ ammonia = "4"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-symphonia = { version = "0.6", features = ["all"] }
+rubato = "5"
+# Never "aac" (nor "all", which contains it): AAC is patented and licensed per copy.
+# The operating system reads it, see src/system.rs.
+symphonia = { version = "0.6", default-features = false, features = [
+  "opt-simd", "all-meta", "all-formats", "adpcm", "alac", "flac", "mpa", "pcm", "vorbis",
+] }
 tempfile = "3"
 thiserror = "2"
 unicode-normalization = "0.1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-audio-toolbox = "0.3"
+objc2-core-audio-types = "0.3"
+objc2-core-foundation = "0.3"

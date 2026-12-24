@@ -1,14 +1,15 @@
 //! Finds recordings in the chosen folders and changes their files.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
+use serde_json::Value;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::ai::{Ai, Compiled, Section, Text};
-use crate::edits::Edits;
+use crate::edits::{Edits, start_key};
 use crate::transcript::{self, Segment};
 use crate::{Error, Result, io, write_atomic};
 
@@ -43,6 +44,10 @@ pub struct Item {
     pub ready: bool,
     pub done: bool,
     pub important: bool,
+    /// There is a text file, perhaps one without a Whisper result.
+    pub has_text: bool,
+    /// There are corrections by hand.
+    pub corrected: bool,
     pub preview: String,
     #[serde(skip)]
     files: Files,
@@ -131,6 +136,54 @@ impl Library {
     pub fn audio(&self, id: &str) -> Result<&Path> {
         let audio = self.get(id)?.files.audio.as_deref();
         audio.ok_or_else(|| Error::UnknownItem(id.into()))
+    }
+
+    pub fn item(&self, id: &str) -> Result<&Item> {
+        self.get(id)
+    }
+
+    /// Writes a new Whisper result and its text file beside the recording, in the form the Python
+    /// program uses. Corrections that no longer fit the new text are set aside in the edits file.
+    pub fn save_transcript(&mut self, id: &str, result: &Value) -> Result<Item> {
+        let item = self.get(id)?;
+        let audio = item.files.audio.clone().ok_or_else(|| Error::UnknownItem(id.into()))?;
+        let json = item.files.json.clone().unwrap_or_else(|| audio.with_extension("json"));
+        let txt = item.files.txt.clone().unwrap_or_else(|| audio.with_extension("txt"));
+        let edits_path = item.edits_path();
+        let mut edits = Edits::load(&edits_path)?;
+        let text = |s: &Value| s["text"].as_str().unwrap_or_default().trim().to_owned();
+        let segments = result["segments"].as_array().map(Vec::as_slice).unwrap_or_default();
+
+        if edits.texts().next().is_some() {
+            let new: HashMap<_, _> = segments
+                .iter()
+                .map(|s| (start_key(s["start"].as_f64().unwrap_or_default()), text(s)))
+                .collect();
+            // An unreadable old result matches nothing, so every correction is set aside.
+            let old = transcript::load(&json, &Edits::default(), &Ai::default()).unwrap_or_default();
+            let same: HashSet<_> = old
+                .into_iter()
+                .filter(|s| new.get(&s.key) == Some(&s.original))
+                .map(|s| s.key)
+                .collect();
+            if edits.set_aside(|key| same.contains(key)) {
+                edits.save(&edits_path)?;
+            }
+        }
+        let lines: String = segments.iter().map(|s| text(s) + "\n").collect();
+        let mut document = serde_json::to_string_pretty(result).expect("JSON values serialize");
+        document.push('\n');
+        // The result comes last: only with it does the recording count as done.
+        write_atomic(&txt, lines.as_bytes())?;
+        write_atomic(&json, document.as_bytes())?;
+
+        let i = self.index[id];
+        let item = &mut self.items[i];
+        item.files.json = Some(json);
+        item.files.txt = Some(txt);
+        item.ready = true;
+        item.refresh();
+        Ok(item.clone())
     }
 
     pub fn detail(&self, id: &str) -> Result<Detail> {
@@ -330,6 +383,8 @@ impl Item {
         let text = txt.and_then(|p| read_lossy(p).ok()).unwrap_or_default();
         self.done = edits.done();
         self.important = edits.important();
+        self.corrected = edits.texts().next().is_some();
+        self.has_text = txt.is_some();
         self.preview = preview(&text);
         self.search = fold(&self.title);
         for t in std::iter::once(text.as_str()).chain(edits.texts()).chain(ai.texts.values().map(|t| t.text.as_str())) {
@@ -403,6 +458,8 @@ fn scan_folder(dir: &Path, depth: usize, items: &mut Vec<Item>) -> Option<Folder
                 ready: files.json.is_some(),
                 done: false,
                 important: false,
+                has_text: false,
+                corrected: false,
                 preview: String::new(),
                 search: String::new(),
                 title,
@@ -603,6 +660,36 @@ mod tests {
         lib.save_ai_texts(&id, vec![("1.5".into(), "er blüht bald.".into())], false).unwrap();
         fs::write(dir.path().join("Handy/Teil 2.json"), JSON.replace("blüht", "welkt")).unwrap();
         assert_eq!(lib.detail(&id).unwrap().segments[1].text(), "er welkt.");
+    }
+
+    #[test]
+    fn a_new_recording_gets_its_files() {
+        let (dir, mut lib) = archive();
+        let id = id(&lib, "Teil 10");
+        let result: Value = serde_json::from_str(JSON).unwrap();
+        let item = lib.save_transcript(&id, &result).unwrap();
+        assert!(item.ready && item.has_text && !item.corrected);
+        assert_eq!(item.preview, "Der Apfelbaum, er blüht.");
+        let txt = fs::read_to_string(dir.path().join("Handy/Teil 10.txt")).unwrap();
+        assert_eq!(txt, "Der Apfelbaum,\ner blüht.\n");
+        assert_eq!(lib.detail(&id).unwrap().segments.len(), 2);
+        assert!(!dir.path().join("Handy/Teil 10.edits.json").exists());
+    }
+
+    #[test]
+    fn a_new_result_sets_corrections_aside_that_no_longer_fit() {
+        let (dir, mut lib) = archive();
+        let id = id(&lib, "Teil 2");
+        lib.set_important(&id, true).unwrap();
+        lib.save_text(&id, "0", Some("Der Birnbaum,")).unwrap();
+        lib.save_text(&id, "1.5", Some("er blüht spät.")).unwrap();
+        let result: Value = serde_json::from_str(&JSON.replace("er blüht", "er glüht")).unwrap();
+        let item = lib.save_transcript(&id, &result).unwrap();
+        assert!(item.corrected && item.important);
+        let texts: Vec<_> = lib.detail(&id).unwrap().segments.iter().map(|s| s.text().to_owned()).collect();
+        assert_eq!(texts, ["Der Birnbaum,", "er glüht."]);
+        let edits = fs::read_to_string(dir.path().join("Handy/Teil 2.edits.json")).unwrap();
+        assert!(edits.contains("er blüht spät."), "nothing is lost: {edits}");
     }
 
     #[test]

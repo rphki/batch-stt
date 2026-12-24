@@ -1,16 +1,10 @@
-//! PoC: transcribes one recording with Whisper on Apple MLX, without Python.
-
-mod audio;
-mod decode;
-mod mel;
-mod model;
-mod npz;
-mod tokenizer;
-mod transcribe;
+//! Transcribes one recording with Whisper on Apple MLX, without Python.
 
 use std::{path::PathBuf, time::Instant};
 
 use anyhow::{Context, Result};
+use batch_stt_archive::audio;
+use batch_stt_mlx::{SAMPLE_RATE, Whisper, peak_memory};
 use clap::Parser;
 use serde_json::json;
 
@@ -49,38 +43,31 @@ fn model_dir(model: &str) -> Result<PathBuf> {
 fn main() -> Result<()> {
     let args = Args::parse();
     let start = Instant::now();
-    let model = model::Whisper::load(&model_dir(&args.model)?)?;
-    let tokenizer = tokenizer::Tokenizer::new(model.num_languages())?;
-    let transcriber = transcribe::Transcriber::new(&model, &tokenizer)?;
+    let whisper = Whisper::load(&model_dir(&args.model)?)?;
     let load_secs = start.elapsed().as_secs_f64();
 
     let start = Instant::now();
-    let samples = audio::load(&args.audio)?;
-    let duration = samples.len() as f64 / mel::SAMPLE_RATE as f64;
-    let mel = mel::log_mel_spectrogram(&samples, model.dims.n_mels)?;
+    let samples = audio::speech(&args.audio)?;
+    let duration = samples.len() as f64 / SAMPLE_RATE as f64;
     let audio_secs = start.elapsed().as_secs_f64();
 
     let start = Instant::now();
-    let result = transcriber.run(&mel, duration, args.language.as_deref())?;
+    let result = whisper.transcribe(&samples, args.language.as_deref(), &mut |_| true)?;
     let whisper_secs = start.elapsed().as_secs_f64();
 
     println!("{}", result.text);
-    let peak_gb = mlx_rs::memory::peak_memory()? as f64 / 1e9;
+    let peak_gb = peak_memory()? as f64 / 1e9;
     eprintln!(
-        "audio {duration:.1}s | load {load_secs:.2}s | decode+mel {audio_secs:.2}s | \
+        "audio {duration:.1}s | load {load_secs:.2}s | decode {audio_secs:.2}s | \
          whisper {whisper_secs:.2}s ({:.1}x realtime) | attempts {} | MLX peak {peak_gb:.2} GB",
         duration / whisper_secs,
         result.attempts,
     );
     if let Some(path) = args.json {
-        let segments: Vec<_> =
-            result.segments.iter().enumerate().map(|(i, s)| s.to_json(i)).collect();
-        let out = json!({
-            "text": result.text, "language": result.language, "segments": segments,
-            "timings": {
-                "audio_duration": duration, "load": load_secs,
-                "audio": audio_secs, "whisper": whisper_secs, "peak_gb": peak_gb,
-            },
+        let mut out = result.to_json();
+        out["timings"] = json!({
+            "audio_duration": duration, "load": load_secs,
+            "audio": audio_secs, "whisper": whisper_secs, "peak_gb": peak_gb,
         });
         std::fs::write(&path, serde_json::to_vec_pretty(&out)?)?;
     }

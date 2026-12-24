@@ -1,11 +1,12 @@
 {
-  "name": "batch-stt-viewer",
+  "name": "batch-stt",
   "private": true,
   "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "licenses": "node scripts/licenses.mjs",
+    "build": "npm run licenses && vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "tauri": "tauri"
   },

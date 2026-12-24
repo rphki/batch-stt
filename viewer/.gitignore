@@ -3,3 +3,4 @@
 /dist
 /src-tauri/gen/schemas
 .DS_Store
+/public/licenses.txt

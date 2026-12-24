@@ -17,10 +17,10 @@ use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 use tokio_util::sync::CancellationToken;
 
-use crate::{Archive, Settings, text};
+use crate::{Archive, OLD_IDENTIFIER, Settings, text};
 
 /// Under this name the keys are in the system's keychain.
-const KEYCHAIN: &str = "com.rphki.batch-stt-viewer";
+const KEYCHAIN: &str = "com.rphki.batch-stt";
 
 /// `name` tells the web view which message to show.
 #[derive(Serialize)]
@@ -90,13 +90,26 @@ fn key_entry(id: &str) -> Answer<keyring::Entry> {
     keyring::Entry::new(KEYCHAIN, id).map_err(Failure::keychain)
 }
 
+/// The entry from before the program was renamed.
+fn old_key_entry(id: &str) -> Answer<keyring::Entry> {
+    keyring::Entry::new(OLD_IDENTIFIER, id).map_err(Failure::keychain)
+}
+
 fn load_key(service: &Service) -> Answer<Option<String>> {
     if !service.has_key {
         return Ok(None);
     }
     match key_entry(&service.id)?.get_password() {
         Ok(key) => Ok(Some(key)),
-        Err(keyring::Error::NoEntry) => Err(ai::Error::Key.into()),
+        Err(keyring::Error::NoEntry) => match old_key_entry(&service.id)?.get_password() {
+            Ok(key) => {
+                // Copied, so that the old program keeps working. If that fails, it is read there again.
+                let _ = key_entry(&service.id)?.set_password(&key);
+                Ok(Some(key))
+            }
+            Err(keyring::Error::NoEntry) => Err(ai::Error::Key.into()),
+            Err(e) => Err(Failure::keychain(e)),
+        },
         Err(e) => Err(Failure::keychain(e)),
     }
 }
@@ -193,9 +206,11 @@ pub fn ai_remove_service(app: AppHandle, id: String) -> Answer<Services> {
     let mut settings = Settings::load(&app);
     let service = find(&settings, &id)?;
     if service.has_key {
-        match key_entry(&id)?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => {}
-            Err(e) => return Err(Failure::keychain(e)),
+        for entry in [key_entry(&id)?, old_key_entry(&id)?] {
+            match entry.delete_credential() {
+                Ok(()) | Err(keyring::Error::NoEntry) => {}
+                Err(e) => return Err(Failure::keychain(e)),
+            }
         }
     }
     settings.services.retain(|s| s.id != id);

@@ -5,11 +5,17 @@ export interface Prefs {
   list: number;
   /** Shows the original next to the compiled text. */
   compare: boolean;
+  /** Speech model for converting. */
+  model: string;
+  /** Spoken language, or `auto`. */
+  language: string;
+  /** Convert subfolders too. */
+  recursive: boolean;
 }
 
 const NAME = 'view';
 
-export const standard: Prefs = { side: 236, list: 330, compare: false };
+export const standard: Prefs = { side: 236, list: 330, compare: false, model: 'large', language: 'auto', recursive: true };
 
 function load(): Prefs {
   try {
@@ -19,10 +25,10 @@ function load(): Prefs {
   }
 }
 
-/** How the person has arranged the window. */
+/** How the person has arranged the window and wants to convert. */
 export const prefs = $state(load());
 
-/** Remembers the arrangement for the next start. */
+/** Remembers it for the next start. */
 export function keep() {
   try {
     localStorage.setItem(NAME, JSON.stringify(prefs));

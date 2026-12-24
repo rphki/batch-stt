@@ -4,6 +4,7 @@
 
 <script lang="ts">
   import type { Folder } from './api';
+  import { convert } from './convert.svelte';
   import { formatNumber, t } from './i18n';
 
   interface Props {
@@ -13,14 +14,21 @@
     onpick: (scope: Scope) => void;
     onadd: () => void;
     onremove: (path: string) => void;
-    setup: boolean;
+    /** What is shown instead of recordings. */
+    page: 'setup' | 'convert' | null;
+    /** Recordings without a text. */
+    waiting: number;
+    /** Title of the recording being converted. */
+    working: string;
     onsetup: () => void;
+    onconvert: () => void;
+    onabout: () => void;
   }
-  let { folders, scope, count, onpick, onadd, onremove, setup, onsetup }: Props = $props();
+  let { folders, scope, count, onpick, onadd, onremove, page, waiting, working, onsetup, onconvert, onabout }: Props = $props();
   let closed = $state<Record<string, boolean>>({});
   const smart = ['all', 'open', 'star'] as const;
-  const chosen = (s: Scope) => !setup && scope === s;
-  const selected = (dir: string) => !setup && typeof scope === 'object' && scope.dir === dir;
+  const chosen = (s: Scope) => !page && scope === s;
+  const selected = (dir: string) => !page && typeof scope === 'object' && scope.dir === dir;
 </script>
 
 {#snippet branch(folder: Folder, depth: number)}
@@ -77,8 +85,26 @@
       {/each}
     </ul>
   </div>
-  <div class={['row', { on: setup }]}>
-    <button class="pick" aria-pressed={setup} onclick={onsetup}>{t('aiSetup')}</button>
+  {#if convert.models.length}
+    <button class={['card', { on: page === 'convert' }]} aria-pressed={page === 'convert'} onclick={onconvert}>
+      <span class="top">
+        <b>{t('convert')}</b>
+        {#if convert.running}<span>{t('convertCardCount', { n: formatNumber(convert.finished + 1), total: formatNumber(convert.queue.length) })}</span>{/if}
+      </span>
+      {#if convert.running}<span class="bar"><span style:width="{(convert.download ?? convert.total) * 100}%"></span></span>{/if}
+      <small>
+        {#if convert.download !== null}{t('convertDownloading', { n: Math.round(convert.download * 100) })}
+        {:else if convert.running}{working}
+        {:else if !waiting}{t('convertNothing')}
+        {:else}{waiting === 1 ? t('convertCardOne') : t('convertCardMany', { n: formatNumber(waiting) })}{/if}
+      </small>
+    </button>
+  {/if}
+  <div>
+    <div class={['row', { on: page === 'setup' }]}>
+      <button class="pick" aria-pressed={page === 'setup'} onclick={onsetup}>{t('aiSetup')}</button>
+    </div>
+    <div class="row"><button class="pick" onclick={onabout}>{t('about')}</button></div>
   </div>
   <button class="button" onclick={onadd}>{t('addFolder')}</button>
 </nav>
@@ -88,6 +114,13 @@
   ul { margin: 0; padding: 0; list-style: none; }
   h2 { margin: 0; padding: 0 10px 4px; font-size: 12px; font-weight: 600; color: var(--mute); }
   .tree { flex: 1; min-height: 0; overflow: auto; }
+  .card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--pane); text-align: left; }
+  .card.on { border-color: var(--accent); }
+  .top { display: flex; justify-content: space-between; gap: 8px; }
+  .top span { color: var(--mute); font-variant-numeric: tabular-nums; }
+  .bar { height: 4px; border-radius: 2px; background: var(--selected); overflow: hidden; }
+  .bar span { display: block; height: 4px; background: var(--accent); }
+  small { font-size: 12px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .row { position: relative; display: flex; align-items: center; border-radius: 7px; }
   .row:hover { background: var(--hover); }
   .row.on { background: var(--selected); font-weight: 600; }

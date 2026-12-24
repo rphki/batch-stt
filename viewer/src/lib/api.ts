@@ -16,6 +16,10 @@ export interface Item {
   ready: boolean;
   done: boolean;
   important: boolean;
+  /** There is a text file, perhaps one without a Whisper result. */
+  has_text: boolean;
+  /** There are corrections by hand. */
+  corrected: boolean;
   preview: string;
 }
 
@@ -75,6 +79,16 @@ export interface Overview {
   items: Item[];
 }
 
+export interface SpeechModel {
+  id: 'large' | 'turbo' | 'small';
+  /** Download size in bytes. */
+  size: number;
+  /** It is on this computer. */
+  here: boolean;
+}
+
+export type Link = 'repo' | 'rphki' | 'customwebcode';
+
 export const loadLibrary = () => invoke<Overview>('load_library');
 export const addFolder = () => invoke<Overview | null>('add_folder');
 export const removeFolder = (path: string) => invoke<Overview>('remove_folder', { path });
@@ -105,3 +119,12 @@ export const aiCompile = (id: string, service: string, onprogress: (p: Progress)
 export const aiCancel = (id: string) => invoke<void>('ai_cancel', { id });
 export const aiUndo = (id: string, key: string | null) => invoke<Detail>('ai_undo', { id, key });
 export const saveMarkdown = (id: string) => invoke<string | null>('save_markdown', { id });
+
+export const convertModels = () => invoke<SpeechModel[]>('convert_models');
+export const convertStart = (ids: string[], model: string, language: string | null, again: boolean) =>
+  invoke<void>('convert_start', { ids, model, language, again });
+export const convertStop = () => invoke<void>('convert_stop');
+export const quit = () => invoke<void>('quit');
+
+export const version = () => invoke<string>('version');
+export const openLink = (link: Link) => invoke<void>('open_link', { link });

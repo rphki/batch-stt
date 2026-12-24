@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
   <key>NSLocalNetworkUsageDescription</key>
-  <string>BatchSTT Viewer connects to the AI server in your network that you set up.</string>
+  <string>BatchSTT connects to the AI server in your network that you set up.</string>
 </dict>
 </plist>

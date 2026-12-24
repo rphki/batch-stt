@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use anyhow::{Result, bail};
+use anyhow::Result;
 use mlx_rs::{Array, ops, ops::indexing::IndexOp};
 use serde_json::{Value, json};
 
@@ -28,6 +28,8 @@ const LOOP_MODE_MIN_SEGMENTS: usize = 12;
 
 #[derive(Clone)]
 pub struct Segment {
+    /// Mel frame at which the window with this segment begins.
+    pub seek: usize,
     pub start: f64,
     pub end: f64,
     pub text: String,
@@ -41,10 +43,10 @@ pub struct Segment {
 impl Segment {
     pub fn to_json(&self, id: usize) -> Value {
         json!({
-            "id": id, "start": self.start, "end": self.end, "text": self.text,
-            "tokens": self.tokens, "temperature": self.temperature,
-            "avg_logprob": self.avg_logprob, "no_speech_prob": self.no_speech_prob,
-            "compression_ratio": self.compression_ratio,
+            "id": id, "seek": self.seek, "start": self.start, "end": self.end, "text": self.text,
+            "tokens": self.tokens, "temperature": (f64::from(self.temperature) * 10.0).round() / 10.0,
+            "avg_logprob": self.avg_logprob, "compression_ratio": self.compression_ratio,
+            "no_speech_prob": self.no_speech_prob,
         })
     }
 }
@@ -55,6 +57,48 @@ pub struct Transcript {
     pub segments: Vec<Segment>,
     pub attempts: usize,
 }
+
+impl Transcript {
+    /// The same document as from mlx-whisper.
+    pub fn to_json(&self) -> Value {
+        let segments: Vec<_> = self.segments.iter().enumerate().map(|(i, s)| s.to_json(i)).collect();
+        json!({ "text": self.text, "segments": segments, "language": self.language })
+    }
+}
+
+/// What one more window has brought.
+pub struct Progress<'a> {
+    /// Seconds of the recording that are finished. Starts again if a repeat loop forces a retry.
+    pub until: f64,
+    pub duration: f64,
+    /// The text of this window.
+    pub text: &'a str,
+}
+
+/// `report` asked to stop.
+#[derive(Debug)]
+pub struct Cancelled;
+
+/// Whisper got stuck repeating itself in every attempt.
+#[derive(Debug)]
+pub struct RepeatLoop;
+
+impl std::fmt::Display for Cancelled {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("cancelled")
+    }
+}
+
+impl std::fmt::Display for RepeatLoop {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("repeat loop in every attempt")
+    }
+}
+
+impl std::error::Error for Cancelled {}
+impl std::error::Error for RepeatLoop {}
+
+type Report<'r> = &'r mut dyn FnMut(Progress) -> bool;
 
 pub struct Transcriber<'a> {
     model: &'a Whisper,
@@ -103,6 +147,7 @@ impl<'a> Transcriber<'a> {
         language: &str,
         condition: bool,
         initial_prompt: Option<&str>,
+        report: &mut dyn FnMut(f64, &str) -> Result<()>,
     ) -> Result<(String, Vec<Segment>)> {
         let tk = self.tokenizer;
         let content = mel.dim(0) as usize - N_FRAMES;
@@ -124,16 +169,19 @@ impl<'a> Transcriber<'a> {
             let r = self.decode_with_fallback(&window, &all_tokens[prompt_since..], &sot)?;
             if r.no_speech_prob > NO_SPEECH_THRESHOLD && r.avg_logprob <= LOGPROB_THRESHOLD {
                 seek += size;
+                report(seconds(seek), "")?;
                 continue;
             }
 
             let stamp = |t: i32| (t - tk.timestamp_begin) as f64 * 0.02;
             let is_stamp = |t: &i32| *t >= tk.timestamp_begin;
+            let window_seek = seek;
             let segment = |start: f64, end: f64, tokens: &[i32]| {
                 let text = tk.decode(tokens);
                 // Instantaneous or empty segments are kept but cleared.
                 let clear = start == end || text.trim().is_empty();
                 Segment {
+                    seek: window_seek,
                     start,
                     end,
                     text: if clear { String::new() } else { text },
@@ -176,9 +224,12 @@ impl<'a> Transcriber<'a> {
                     (tokens[from - 1] - tk.timestamp_begin) as usize * 2
                 };
             }
+            let mut heard = String::new();
             for s in &segments[first_new..] {
                 all_tokens.extend(&s.tokens);
+                heard.push_str(&s.text);
             }
+            report(seconds(seek.min(clip_end)), heard.trim())?;
             if !condition || r.temperature > 0.5 {
                 prompt_since = all_tokens.len();
             }
@@ -192,14 +243,25 @@ impl<'a> Transcriber<'a> {
         duration: f64,
         language: &str,
         condition: bool,
+        report: Report,
     ) -> Result<Option<(String, Vec<Segment>)>> {
+        let mut report = |until: f64, text: &str| {
+            if report(Progress { until, duration, text }) { Ok(()) } else { Err(Cancelled.into()) }
+        };
         let mut segments: Vec<Segment> = Vec::new();
         let mut texts: Vec<String> = Vec::new();
         let mut start = 0.0;
         while start < duration {
             let end = duration.min(start + CHUNK_SECS);
             let prompt = prompt_tail(&segments);
-            let (text, new) = self.clip(mel, (start, end), language, condition, prompt.as_deref())?;
+            let (text, new) = self.clip(
+                mel,
+                (start, end),
+                language,
+                condition,
+                prompt.as_deref(),
+                &mut report,
+            )?;
             segments.extend(new);
             if !text.trim().is_empty() {
                 texts.push(text.trim().to_owned());
@@ -213,18 +275,23 @@ impl<'a> Transcriber<'a> {
     }
 
     /// `duration`: length of the recording in seconds.
-    pub fn run(&self, mel: &Array, duration: f64, language: Option<&str>) -> Result<Transcript> {
+    pub fn run(
+        &self,
+        mel: &Array,
+        duration: f64,
+        language: Option<&str>,
+        report: Report,
+    ) -> Result<Transcript> {
         let language = match language {
             Some(l) => l.to_owned(),
             None => self.decoder.detect_language(&self.window(mel, 0, N_FRAMES)?)?.to_owned(),
         };
         for (i, condition) in [true, false].into_iter().enumerate() {
-            if let Some((text, segments)) = self.attempt(mel, duration, &language, condition)? {
+            if let Some((text, segments)) = self.attempt(mel, duration, &language, condition, report)? {
                 return Ok(Transcript { text, language, segments, attempts: i + 1 });
             }
-            eprintln!("warning: repeat loop detected in attempt {}", i + 1);
         }
-        bail!("repeat loop in every attempt")
+        Err(RepeatLoop.into())
     }
 }
 
