@@ -106,7 +106,7 @@
     </div>
     <div class="row"><button class="pick" onclick={onabout}>{t('about')}</button></div>
   </div>
-  <button class="button" onclick={onadd}>{t('addFolder')}</button>
+  <button class="button add" onclick={onadd}>{t('addFolder')}</button>
 </nav>
 
 <style>
@@ -128,6 +128,8 @@
   .pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 10px; text-align: left; font-weight: inherit; }
   .tree .pick { padding-left: 2px; }
   .name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* No gap to the row above. */
+  .add { margin-top: -18px; }
   .count { font-size: 12px; font-weight: 400; color: var(--mute); font-variant-numeric: tabular-nums; }
   .twist { flex: none; width: 22px; height: 32px; padding: 0; color: var(--mute); }
   .twist[aria-expanded='true'] svg { transform: rotate(90deg); }
