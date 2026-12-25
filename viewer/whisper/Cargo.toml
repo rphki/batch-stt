@@ -1,6 +1,6 @@
 [package]
 name = "batch-stt-whisper"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Turns recordings into text: speech models and the engine of each platform"
 publish = false
