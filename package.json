@@ -1,0 +1,9 @@
+{
+  "name": "batch-stt-root",
+  "description": "Passes \"tauri\" on to the app in viewer/, so that it also starts from here.",
+  "private": true,
+  "license": "Apache-2.0",
+  "scripts": {
+    "tauri": "npm --prefix viewer run tauri --"
+  }
+}

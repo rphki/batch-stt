@@ -28,6 +28,8 @@ Braucht Rust, Node und Xcode mit Metal Toolchain (`xcodebuild -downloadComponent
     npx tauri build                  # DMG unter viewer/target/release/bundle/dmg/
     npx tauri dev                    # zum Entwickeln
 
+Aus dem Hauptordner geht nach dem Einrichten auch `pnpm tauri dev` oder `npm run tauri dev`.
+
 Das Sprachmodell lädt die App beim ersten Umwandeln von Hugging Face, in denselben Cache wie andere Programme.
 
 ## Aufbau
