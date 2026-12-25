@@ -182,8 +182,10 @@ const de = {
   model_small: 'Klein',
   about: 'Über BatchSTT',
   aboutLicenses: 'Lizenzen von Drittanbietern',
-  aboutWorkshops: 'Mit KI-Agenten gebaut. Wie das geht, zeige ich in Workshops:',
-  aboutConsulting: 'Beratung für eigene Software- und KI-Projekte:',
+  // Two lines, so that the break comes before "in my workshops" in every language.
+  aboutBuilt: 'Mit KI-Agenten gebaut. Wie das geht, zeige ich',
+  aboutWorkshops: 'in meinen Workshops:',
+  aboutConsulting: 'Beratung für Software- und KI-Projekte:',
   back: 'Zurück',
 };
 
@@ -371,8 +373,9 @@ const en: typeof de = {
   model_small: 'Small',
   about: 'About BatchSTT',
   aboutLicenses: 'Third-party licenses',
-  aboutWorkshops: 'Built with AI agents. I show how in my workshops:',
-  aboutConsulting: 'Consulting for your own software and AI projects:',
+  aboutBuilt: 'Built with AI agents. I show how',
+  aboutWorkshops: 'in my workshops:',
+  aboutConsulting: 'Consulting for software and AI projects:',
   back: 'Back',
 };
 

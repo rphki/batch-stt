@@ -55,6 +55,6 @@ Standardmodell ist `mlx-community/whisper-large-v3-mlx`; hier muss es schon im H
 
 ## Lizenz
 
-Copyright 2026 Raphael Kirchner. Der Code steht unter der [Apache License 2.0](LICENSE). Das Programmsymbol ist davon ausgenommen, alle Rechte daran bleiben vorbehalten, siehe [NOTICE](NOTICE).
+Copyright 2026 Raphael Kirchner. Der Code steht unter der [Apache License 2.0](LICENSE). Das Programmsymbol und das Foto im Fenster „Über BatchSTT“ sind davon ausgenommen, alle Rechte daran bleiben vorbehalten, siehe [NOTICE](NOTICE).
 
 Die Lizenztexte aller mitgelieferten Bibliotheken entstehen beim Bauen und stehen in der App unter „Über BatchSTT“.
