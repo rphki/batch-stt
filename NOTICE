@@ -8,6 +8,10 @@ Copyright 2026 Raphael Kirchner. All rights reserved. See
 viewer/src-tauri/icons/LICENSE. Forks and redistributed builds must use their
 own icon.
 
+The photo in viewer/src/photo/ is excluded from that license as well:
+Copyright 2026 Johanna Soll. All rights reserved. See
+viewer/src/photo/LICENSE. Forks and redistributed builds must remove it.
+
 Third-party components
 
 The Whisper code in src/ is a Rust port of mlx-whisper, Copyright (c) 2023 Apple
