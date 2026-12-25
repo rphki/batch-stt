@@ -9,6 +9,8 @@ use reqwest::blocking::{Client, Response};
 use reqwest::header::{HeaderMap, RANGE};
 use reqwest::{StatusCode, redirect};
 use serde::Serialize;
+use sha1::Sha1;
+use sha2::{Digest, Sha256};
 
 use crate::{Error, Result};
 
@@ -82,7 +84,8 @@ impl Remote {
         };
         // Both become file names.
         let plain = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric());
-        if plain(&remote.commit) && plain(&remote.etag) {
+        // Other etags cannot be checked, see `matches`.
+        if plain(&remote.commit) && plain(&remote.etag) && [40, 64].contains(&remote.etag.len()) {
             Ok(remote)
         } else {
             Err(download("unexpected answer"))
@@ -141,6 +144,10 @@ impl Model {
                 let part = blobs.join(format!("{}.incomplete", remote.etag));
                 let mut report = |bytes| report(done + bytes);
                 fetch_blob(&loading, &url, &part, remote.size, &mut report)?;
+                if !matches(&part, &remote.etag).map_err(download)? {
+                    fs::remove_file(&part).map_err(download)?;
+                    return Err(download(format!("{file} arrived damaged, please try again")));
+                }
                 fs::rename(&part, &blob).map_err(download)?;
             }
             done += remote.size;
@@ -205,6 +212,31 @@ fn fetch_blob(client: &Client, url: &str, part: &Path, size: u64, report: &mut d
     if have == size { Ok(()) } else { Err(download("the connection broke off")) }
 }
 
+/// Whether the file has the content that its etag promises: the SHA-256 of a large file (LFS or
+/// Xet), or the id that git gives a small one.
+fn matches(path: &Path, etag: &str) -> std::io::Result<bool> {
+    let mut file = File::open(path)?;
+    let hash = if etag.len() == 64 {
+        hash(Sha256::new(), &mut file)?
+    } else {
+        let start = format!("blob {}\0", file.metadata()?.len());
+        hash(Sha1::new_with_prefix(start), &mut file)?
+    };
+    Ok(hash.eq_ignore_ascii_case(etag))
+}
+
+/// Reads piece by piece, as the large model does not belong in memory.
+fn hash(mut hasher: impl Digest, file: &mut File) -> std::io::Result<String> {
+    let mut buffer = vec![0; 1 << 20];
+    loop {
+        let n = file.read(&mut buffer)?;
+        if n == 0 {
+            return Ok(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect());
+        }
+        hasher.update(&buffer[..n]);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -213,8 +245,14 @@ mod tests {
 
     const SMALL: Model = Model { id: "t", size: 0, repo: "a/b", weights: "weights.npz" };
 
+    const GOOD: &str = "0123456789";
+    /// What git and SHA-256 make of "0123456789".
+    const CONFIG_ETAG: &str = "ad471007bd7f5983d273b9584e5629230150fd54";
+    const WEIGHTS_ETAG: &str = "84d89877f0d4041efb6bf91a16f0248f2fd573e6af05c19f96bedb9f882f7882";
+
     /// Answers like Hugging Face, with bodies of 10 bytes. Returns the address.
-    fn server() -> String {
+    /// The etags are those of "0123456789", whatever the bodies are.
+    fn server(config: &'static str, weights: &'static str) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = format!("http://{}", listener.local_addr().unwrap());
         std::thread::spawn(move || {
@@ -225,9 +263,9 @@ mod tests {
                     .map(|l| l.unwrap())
                     .take_while(|l| !l.is_empty())
                     .collect();
-                let etag = if lines[0].contains("config") { "aaa" } else { "bbb" };
+                let (etag, body) = if lines[0].contains("config") { (CONFIG_ETAG, config) } else { (WEIGHTS_ETAG, weights) };
                 let from = lines.iter().find_map(|l| l.to_lowercase().strip_prefix("range: bytes=")?.trim_end_matches('-').parse().ok());
-                let body = &"0123456789"[from.unwrap_or(0)..];
+                let body = &body[from.unwrap_or(0)..];
                 let status = if from.is_some() { "206 Partial Content" } else { "200 OK" };
                 let head = lines[0].starts_with("HEAD");
                 write!(
@@ -244,19 +282,52 @@ mod tests {
 
     #[test]
     fn fetches_into_the_shared_cache_and_goes_on_after_a_break() {
-        let (site, cache) = (server(), tempfile::tempdir().unwrap());
+        let (site, cache) = (server(GOOD, GOOD), tempfile::tempdir().unwrap());
         assert!(SMALL.dir_in(cache.path()).is_none());
         let stopped = SMALL.fetch_from(&site, cache.path(), &mut |_| false);
         assert!(matches!(stopped, Err(Error::Cancelled)));
         assert!(SMALL.dir_in(cache.path()).is_none());
 
         let blobs = cache.path().join("models--a--b/blobs");
-        fs::write(blobs.join("bbb.incomplete"), "0123").unwrap();
+        fs::write(blobs.join(format!("{WEIGHTS_ETAG}.incomplete")), "0123").unwrap();
         let mut seen = Vec::new();
         SMALL.fetch_from(&site, cache.path(), &mut |n| { seen.push(n); true }).unwrap();
         assert!(seen.contains(&14) && seen.last() == Some(&20), "{seen:?}");
         let dir = SMALL.dir_in(cache.path()).unwrap();
         assert_eq!(fs::read_to_string(dir.join("weights.npz")).unwrap(), "0123456789");
         assert!(dir.ends_with("snapshots/c1"));
+    }
+
+    /// Fetches, expects a complaint about `file`, and that nothing of the blob is left.
+    fn assert_damaged(site: &str, cache: &Path, file: &str, etag: &str) {
+        let Err(Error::Download(why)) = SMALL.fetch_from(site, cache, &mut |_| true) else { panic!("no download error") };
+        assert!(why.contains(file) && why.contains("damaged"), "{why}");
+        let blobs = cache.join("models--a--b/blobs");
+        assert!(!blobs.join(etag).exists() && !blobs.join(format!("{etag}.incomplete")).exists());
+        assert!(SMALL.dir_in(cache).is_none());
+    }
+
+    #[test]
+    fn refuses_damaged_files() {
+        for (config, weights, file, etag) in
+            [("0123456780", GOOD, "config.json", CONFIG_ETAG), (GOOD, "0123456780", "weights.npz", WEIGHTS_ETAG)]
+        {
+            let cache = tempfile::tempdir().unwrap();
+            assert_damaged(&server(config, weights), cache.path(), file, etag);
+        }
+    }
+
+    #[test]
+    fn starts_again_after_a_damaged_partial_file() {
+        // One goes on from a bad start, the other has all its bytes and asks for no more.
+        for start in ["9999", "9999999999"] {
+            let (site, cache) = (server(GOOD, GOOD), tempfile::tempdir().unwrap());
+            let blobs = cache.path().join("models--a--b/blobs");
+            fs::create_dir_all(&blobs).unwrap();
+            fs::write(blobs.join(format!("{WEIGHTS_ETAG}.incomplete")), start).unwrap();
+            assert_damaged(&site, cache.path(), "weights.npz", WEIGHTS_ETAG);
+            SMALL.fetch_from(&site, cache.path(), &mut |_| true).unwrap();
+            assert!(SMALL.dir_in(cache.path()).is_some());
+        }
     }
 }
