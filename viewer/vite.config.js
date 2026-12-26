@@ -4,5 +4,5 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   plugins: [svelte()],
   clearScreen: false,
-  server: { port: 1420, strictPort: true, watch: { ignored: ['**/src-tauri/**', '**/core/**', '**/target/**'] } },
+  server: { port: 1450, strictPort: true, watch: { ignored: ['**/src-tauri/**', '**/core/**', '**/target/**'] } },
 });
