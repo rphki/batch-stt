@@ -15,6 +15,7 @@ use batch_stt_ai::Service;
 use batch_stt_archive::audio;
 use batch_stt_archive::library::{Detail, Folder, Item, Library};
 use serde::{Deserialize, Serialize};
+#[cfg(target_os = "macos")]
 use tauri::menu::{Menu, MenuItem};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
@@ -220,10 +221,10 @@ const ABOUT: &str = "about";
 const QUIT: &str = "quit";
 
 /// The usual menu, but "About" opens the window's own page with links and licenses, and "Quit"
-/// asks like closing the window does.
+/// asks like closing the window does. Elsewhere no menu is needed, as the window has everything.
+#[cfg(target_os = "macos")]
 fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::default(app)?;
-    #[cfg(target_os = "macos")]
     if let Some(first) = menu.items()?.first().and_then(|i| i.as_submenu()) {
         first.remove_at(0)?;
         first.insert(&MenuItem::with_id(app, ABOUT, "About BatchSTT", true, None::<&str>)?, 0)?;
@@ -258,10 +259,12 @@ fn clear_old(dir: &Path) {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(menu);
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .menu(menu)
         .on_menu_event(|app, event| {
             if event.id() == ABOUT {
                 let _ = app.emit(ABOUT, ());
@@ -315,6 +318,8 @@ fn main() {
             convert::convert_models,
             convert::convert_start,
             convert::convert_stop,
+            convert::hardware,
+            convert::trial,
             convert::quit
         ])
         .run(tauri::generate_context!())

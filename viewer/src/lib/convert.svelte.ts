@@ -21,12 +21,13 @@ type Event =
 
 const reasons = {
   loop: 'convertLoop',
-  format: 'convertFormat',
+  format: navigator.userAgent.includes('Linux') ? 'convertFormatLinux' : 'convertFormat',
+  unsupported: 'convertUnsupported',
   noSpeechModel: 'convertNoModel',
   download: 'convertDownloadFailed',
 } as const;
 
-const explain = (name: string, message: string) =>
+export const explain = (name: string, message: string) =>
   t(name in reasons ? reasons[name as keyof typeof reasons] : 'error', { message });
 
 /** How much of the latest text is shown. */

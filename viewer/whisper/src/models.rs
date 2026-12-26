@@ -24,31 +24,71 @@ pub struct Model {
     pub size: u64,
     #[serde(skip)]
     repo: &'static str,
+    /// The files needed, the weights last.
     #[serde(skip)]
-    weights: &'static str,
+    files: &'static [&'static str],
+    /// How much longer it takes than [`TRIAL`], roughly.
+    pub cost: f64,
 }
 
-/// The first one is the best.
-pub const MODELS: &[Model] = &[
-    Model {
-        id: "large",
-        size: 3_083_520_416,
-        repo: "mlx-community/whisper-large-v3-mlx",
-        weights: "weights.npz",
-    },
-    Model {
-        id: "turbo",
-        size: 1_613_977_612,
-        repo: "mlx-community/whisper-large-v3-turbo",
-        weights: "weights.safetensors",
-    },
-    Model {
-        id: "small",
-        size: 481_307_592,
-        repo: "mlx-community/whisper-small-mlx",
-        weights: "weights.npz",
-    },
-];
+// MLX: measured on an M5 with the trial recording.
+#[cfg(all(target_os = "macos", target_arch = "aarch64", not(feature = "cpp")))]
+mod list {
+    use super::Model;
+
+    pub const TRIAL: Model = Model {
+        id: "tiny",
+        size: 74_418_540,
+        repo: "mlx-community/whisper-tiny-mlx",
+        files: &["config.json", "weights.npz"],
+        cost: 1.0,
+    };
+
+    pub const MODELS: &[Model] = &[
+        Model {
+            id: "large",
+            size: 3_083_520_416,
+            repo: "mlx-community/whisper-large-v3-mlx",
+            files: &["config.json", "weights.npz"],
+            cost: 19.0,
+        },
+        Model {
+            id: "turbo",
+            size: 1_613_977_612,
+            repo: "mlx-community/whisper-large-v3-turbo",
+            files: &["config.json", "weights.safetensors"],
+            cost: 12.0,
+        },
+        Model {
+            id: "small",
+            size: 481_307_592,
+            repo: "mlx-community/whisper-small-mlx",
+            files: &["config.json", "weights.npz"],
+            cost: 3.6,
+        },
+    ];
+}
+
+// whisper.cpp on the processor: worked out from its published encoder and decoder times on a
+// Ryzen 9 5950X, for windows of 30 seconds with about 100 tokens.
+#[cfg(any(feature = "cpp", not(all(target_os = "macos", target_arch = "aarch64"))))]
+mod list {
+    use super::Model;
+
+    const REPO: &str = "ggerganov/whisper.cpp";
+
+    pub const TRIAL: Model =
+        Model { id: "tiny", size: 77_691_713, repo: REPO, files: &["ggml-tiny.bin"], cost: 1.0 };
+
+    pub const MODELS: &[Model] = &[
+        Model { id: "large", size: 3_095_033_483, repo: REPO, files: &["ggml-large-v3.bin"], cost: 43.0 },
+        Model { id: "turbo", size: 1_624_555_275, repo: REPO, files: &["ggml-large-v3-turbo.bin"], cost: 26.0 },
+        Model { id: "small", size: 487_601_967, repo: REPO, files: &["ggml-small.bin"], cost: 8.0 },
+    ];
+}
+
+/// `MODELS`: the first one is the best. `TRIAL`: the smallest, only good for measuring.
+pub use list::{MODELS, TRIAL};
 
 pub fn find(id: &str) -> Option<&'static Model> {
     MODELS.iter().find(|m| m.id == id)
@@ -94,13 +134,14 @@ impl Remote {
 }
 
 impl Model {
-    fn files(&self) -> [&'static str; 2] {
-        ["config.json", self.weights]
-    }
-
     /// The folder with the model, if it is complete.
     pub fn dir(&self) -> Option<PathBuf> {
         self.dir_in(&cache()?)
+    }
+
+    /// The file with the weights, if the model is complete.
+    pub fn weights(&self) -> Option<PathBuf> {
+        Some(self.dir()?.join(self.files.last()?))
     }
 
     fn repo_in(&self, cache: &Path) -> PathBuf {
@@ -109,9 +150,13 @@ impl Model {
 
     fn dir_in(&self, cache: &Path) -> Option<PathBuf> {
         let repo = self.repo_in(cache);
+        let snapshots = repo.join("snapshots");
+        let complete = |dir: &PathBuf| self.files.iter().all(|f| dir.join(f).is_file());
         let commit = fs::read_to_string(repo.join("refs/main")).ok()?;
-        let dir = repo.join("snapshots").join(commit.trim());
-        self.files().iter().all(|f| dir.join(f).is_file()).then_some(dir)
+        Some(snapshots.join(commit.trim())).filter(complete).or_else(|| {
+            // The models of whisper.cpp share a repository: another one may have brought a newer commit.
+            fs::read_dir(snapshots).ok()?.flatten().map(|e| e.path()).find(complete)
+        })
     }
 
     /// Fetches the model. An interrupted download goes on where it stopped.
@@ -132,7 +177,7 @@ impl Model {
 
         let mut done = 0;
         let mut found = Vec::new();
-        for file in self.files() {
+        for &file in self.files {
             let url = format!("{site}/{}/resolve/main/{file}", self.repo);
             let answer = asking.head(&url).send().map_err(download)?;
             if answer.status().is_client_error() || answer.status().is_server_error() {
@@ -243,7 +288,7 @@ mod tests {
     use std::io::{BufRead, BufReader};
     use std::net::TcpListener;
 
-    const SMALL: Model = Model { id: "t", size: 0, repo: "a/b", weights: "weights.npz" };
+    const SMALL: Model = Model { id: "t", size: 0, repo: "a/b", files: &["config.json", "weights.npz"], cost: 1.0 };
 
     const GOOD: &str = "0123456789";
     /// What git and SHA-256 make of "0123456789".

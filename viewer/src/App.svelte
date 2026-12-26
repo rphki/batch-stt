@@ -5,12 +5,13 @@
   import { ai, describe } from './lib/ai.svelte';
   import * as api from './lib/api';
   import type { Detail, Folder, Item, Overview } from './lib/api';
+  import CheckPage from './lib/CheckPage.svelte';
   import { convert } from './lib/convert.svelte';
   import ConvertPage from './lib/ConvertPage.svelte';
   import Divider from './lib/Divider.svelte';
   import { t } from './lib/i18n';
   import ItemList from './lib/ItemList.svelte';
-  import { prefs } from './lib/prefs.svelte';
+  import { keep, prefs } from './lib/prefs.svelte';
   import Reader from './lib/Reader.svelte';
   import Services from './lib/Services.svelte';
   import Sidebar, { type Scope } from './lib/Sidebar.svelte';
@@ -31,7 +32,7 @@
   let note = $state.raw<{ dir: string; html: string } | null>(null);
   let showNote = $state(false);
   /** Shown instead of recordings. */
-  let page = $state<'setup' | 'convert' | null>(null);
+  let page = $state<'setup' | 'convert' | 'check' | null>(null);
   /** Folder to convert; empty for all. */
   let convertDir = $state('');
   let about = $state(false);
@@ -221,7 +222,9 @@
 
 <svelte:window bind:innerWidth={room} />
 
-{#if loaded && !folders.length}
+{#if loaded && !folders.length && !prefs.checked}
+  <main class="first"><CheckPage onerror={fail} onnext={() => { prefs.checked = true; keep(); }} /></main>
+{:else if loaded && !folders.length}
   <main class="welcome">
     <h1>{t('welcome')}</h1>
     <p>{t('welcomeText')}</p>
@@ -232,9 +235,11 @@
     <Sidebar {folders} {scope} count={counts} onpick={pick} onadd={add} onremove={remove} {page}
       waiting={items.filter((i) => !i.ready && !i.has_text).length}
       working={items.find((i) => i.id === convert.active?.id)?.title ?? ''}
-      onsetup={() => (page = 'setup')} onconvert={openConvert} onabout={() => (about = true)} />
+      onsetup={() => (page = 'setup')} oncheck={() => (page = 'check')} onconvert={openConvert} onabout={() => (about = true)} />
     {#if page === 'setup'}
       <main class="wide"><Services onerror={fail} /></main>
+    {:else if page === 'check'}
+      <main class="wide"><CheckPage onerror={fail} onsetup={() => (page = 'setup')} /></main>
     {:else if page === 'convert'}
       <main class="wide"><ConvertPage {folders} {items} bind:dir={convertDir} onadd={add} onopen={open} onerror={fail} /></main>
     {:else}
@@ -271,6 +276,7 @@
   .window { position: relative; display: grid; grid-template-rows: minmax(0, 1fr); height: 100vh; user-select: none; -webkit-user-select: none; }
   main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .wide { grid-column: 2 / -1; }
+  .first { height: 100vh; }
   .welcome { height: 100vh; align-items: center; justify-content: center; text-align: center; }
   .welcome h1 { margin: 0; font-size: 24px; }
   .welcome p { margin: 6px 0 20px; color: var(--mute); }

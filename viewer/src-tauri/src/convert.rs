@@ -7,8 +7,9 @@ use std::time::{Duration, Instant};
 
 use batch_stt_archive::audio;
 use batch_stt_archive::library::Item;
-use batch_stt_whisper::models::{self, MODELS};
-use batch_stt_whisper::{Engine, Error, Model, SUPPORTED};
+use batch_stt_whisper::hardware::{self, Hardware};
+use batch_stt_whisper::models::{self, MODELS, TRIAL};
+use batch_stt_whisper::{Engine, Error, Model};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -16,6 +17,10 @@ use crate::Archive;
 
 /// The window hears about everything under this name.
 const EVENT: &str = "convert";
+/// Under this name it hears how much of the trial model has arrived, from 0 to 1.
+const TRIAL_EVENT: &str = "trial";
+/// One minute of speech in the public domain, see trial/README.md.
+const TRIAL_SOUND: &[u8] = include_bytes!("../trial/kafka.mp3");
 /// Shortest time between two messages about a download.
 const PAUSE: Duration = Duration::from_millis(200);
 
@@ -27,11 +32,10 @@ pub struct ModelState {
     here: bool,
 }
 
-/// The models to choose from; none if this computer cannot convert.
+/// The models to choose from.
 #[tauri::command(async)]
 pub fn convert_models() -> Vec<ModelState> {
-    let models = MODELS.iter().filter(|_| SUPPORTED);
-    models.map(|model| ModelState { model, here: model.dir().is_some() }).collect()
+    MODELS.iter().map(|model| ModelState { model, here: model.dir().is_some() }).collect()
 }
 
 #[derive(Clone, Serialize)]
@@ -63,6 +67,8 @@ struct Job {
 struct Line {
     jobs: VecDeque<Job>,
     running: bool,
+    /// The trial is running, and `running` is set so that nothing else starts.
+    trial: bool,
 }
 
 #[derive(Default)]
@@ -76,8 +82,10 @@ impl Converter {
         self.line.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Something is being done that would be lost. The trial does not count.
     pub fn running(&self) -> bool {
-        self.lock().running
+        let line = self.lock();
+        line.running && !line.trial
     }
 
     fn stopped(&self) -> bool {
@@ -132,6 +140,81 @@ pub fn convert_stop(converter: State<Converter>) {
 #[tauri::command]
 pub fn quit(app: AppHandle) {
     app.exit(0);
+}
+
+#[tauri::command(async)]
+pub fn hardware() -> Hardware {
+    hardware::look()
+}
+
+#[derive(Serialize)]
+pub struct Failure {
+    name: &'static str,
+    message: String,
+}
+
+/// Converts the trial recording with the smallest model, which is downloaded if necessary.
+/// Returns how many seconds of sound one second is enough for. `convert_stop` stops it.
+#[tauri::command(async)]
+pub fn trial(app: AppHandle, converter: State<Converter>) -> Result<f64, Failure> {
+    {
+        let mut line = converter.lock();
+        if line.running {
+            return Err(Failure { name: "busy", message: "a conversion is running".into() });
+        }
+        (line.running, line.trial) = (true, true);
+        converter.stop.store(false, Ordering::Relaxed);
+    }
+    let own = app.clone();
+    // MLX wants one thread for everything it does with a model.
+    let result = std::thread::spawn(move || measure(&own)).join();
+    let result = result.unwrap_or_else(|_| Err(Error::Other("internal error".into())));
+    let mut line = converter.lock();
+    line.trial = false;
+    // Recordings that were put into the line meanwhile.
+    line.running = !line.jobs.is_empty();
+    if line.running {
+        converter.stop.store(false, Ordering::Relaxed);
+        std::thread::spawn(move || work(&app));
+    }
+    result.map_err(|e| Failure { name: name(&e), message: e.to_string() })
+}
+
+fn measure(app: &AppHandle) -> Result<f64, Error> {
+    let converter = app.state::<Converter>();
+    let other = |e: &dyn std::fmt::Display| Error::Other(e.to_string());
+    if TRIAL.dir().is_none() {
+        let mut last: Option<Instant> = None;
+        TRIAL.fetch(&mut |done| {
+            if last.is_none_or(|t| t.elapsed() > PAUSE) {
+                last = Some(Instant::now());
+                let _ = app.emit(TRIAL_EVENT, done as f64 / TRIAL.size as f64);
+            }
+            !converter.stopped()
+        })?;
+    }
+    let _ = app.emit(TRIAL_EVENT, 1.0);
+    let dir = crate::cache_dir(app).map_err(|e| other(&e))?;
+    std::fs::create_dir_all(&dir).map_err(|e| other(&e))?;
+    let file = dir.join("trial.mp3");
+    std::fs::write(&file, TRIAL_SOUND).map_err(|e| other(&e))?;
+    let samples = audio::speech(&file).map_err(|e| other(&e))?;
+    let resources = app.path().resource_dir().ok();
+    let engine = batch_stt_whisper::load(&TRIAL, resources.as_deref())?;
+    let run = || {
+        let start = Instant::now();
+        let result = engine.transcribe(&samples, Some("de"), &mut |_| !converter.stopped())?;
+        if result["text"].as_str().is_none_or(|t| t.len() < 100) {
+            return Err(Error::Other("no text came out".into()));
+        }
+        Ok(start.elapsed())
+    };
+    let mut took = run()?;
+    // The first time includes preparations, which matter only on fast computers.
+    if took < Duration::from_secs(10) {
+        took = took.min(run()?);
+    }
+    Ok(samples.len() as f64 / audio::SPEECH_RATE as f64 / took.as_secs_f64().max(0.001))
 }
 
 fn send(app: &AppHandle, event: Event) {
@@ -240,29 +323,47 @@ fn convert(
 }
 
 /// Keeps the computer from falling asleep; the display may turn off.
-struct Awake(#[cfg(target_os = "macos")] Option<std::process::Child>);
+/// Has to be dropped on the thread that made it, for Windows.
+struct Awake(#[cfg(unix)] Option<std::process::Child>);
 
 impl Awake {
-    #[cfg(target_os = "macos")]
+    /// A program that ends by itself if this one does.
+    #[cfg(unix)]
     fn new() -> Self {
+        use std::process::{Command, Stdio};
         let own = std::process::id().to_string();
-        // Ends by itself if this program does.
-        let child = std::process::Command::new("/usr/bin/caffeinate").args(["-i", "-w", &own]).spawn();
+        #[cfg(target_os = "macos")]
+        let child = Command::new("/usr/bin/caffeinate").args(["-i", "-w", &own]).stdout(Stdio::null()).spawn();
+        #[cfg(not(target_os = "macos"))]
+        let child = Command::new("systemd-inhibit")
+            .args(["--what=idle:sleep", "--who=BatchSTT", "--why=Transcribing", "tail", "-f", "/dev/null", "--pid", &own])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn();
         Self(child.ok())
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
     fn new() -> Self {
+        use windows_sys::Win32::System::Power::{ES_CONTINUOUS, ES_SYSTEM_REQUIRED, SetThreadExecutionState};
+        // SAFETY: only takes flags.
+        unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) };
         Self()
     }
 }
 
 impl Drop for Awake {
     fn drop(&mut self) {
-        #[cfg(target_os = "macos")]
+        #[cfg(unix)]
         if let Some(child) = &mut self.0 {
             let _ = child.kill();
             let _ = child.wait();
+        }
+        #[cfg(windows)]
+        {
+            use windows_sys::Win32::System::Power::{ES_CONTINUOUS, SetThreadExecutionState};
+            // SAFETY: as above.
+            unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
         }
     }
 }

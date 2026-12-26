@@ -11,11 +11,18 @@ export interface Prefs {
   language: string;
   /** Convert subfolders too. */
   recursive: boolean;
+  /** The first look at what this computer can do is over. */
+  checked: boolean;
+  /** What the trial measured: seconds of sound per second. 0 before. */
+  speed: number;
 }
 
 const NAME = 'view';
 
-export const standard: Prefs = { side: 236, list: 330, compare: false, model: 'large', language: 'auto', recursive: true };
+/** Elsewhere Whisper runs on the processor, and the best model would take ages on many computers. */
+const model = navigator.userAgent.includes('Mac') ? 'large' : 'small';
+
+export const standard: Prefs = { side: 236, list: 330, compare: false, model, language: 'auto', recursive: true, checked: false, speed: 0 };
 
 function load(): Prefs {
   try {

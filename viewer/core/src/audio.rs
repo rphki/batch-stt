@@ -40,7 +40,6 @@ pub(crate) fn mix(samples: &[f32], channels: usize, mono: &mut Vec<f32>) {
 fn decode(path: &Path, mut sink: impl FnMut(&[f32], u32) -> Result<()>) -> Result<()> {
     match Known::open(path) {
         Ok(known) => known.decode(sink),
-        #[cfg(target_os = "macos")]
         Err(Error::Unreadable(_)) => crate::system::decode(path, &mut sink),
         Err(e) => Err(e),
     }
@@ -280,6 +279,16 @@ mod tests {
         let path = dir.path().join("a.wma");
         std::fs::write(&path, [7; 5000]).unwrap();
         assert!(matches!(speech(&path), Err(Error::Unreadable(_))));
+    }
+
+    /// The same everywhere. On Linux it needs ffmpeg.
+    #[test]
+    fn the_system_reads_an_m4a_file() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/tone.m4a");
+        assert!(matches!(Known::open(&path), Err(Error::Unreadable(_))));
+        let samples = speech(&path).unwrap();
+        assert!(samples.len().abs_diff(16_000) < 2_000, "{}", samples.len());
+        assert!(samples[4_000..12_000].iter().any(|s| s.abs() > 0.05));
     }
 
     /// AAC goes through the system, whatever the file is called.

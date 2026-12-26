@@ -1,9 +1,11 @@
 //! Turns recordings into text.
 //!
-//! Each platform has its own [`Engine`]: MLX on Macs with Apple Silicon. Others, such as
-//! whisper.cpp, only need an implementation of that trait and an entry in [`load`].
+//! Each platform has its own [`Engine`]: MLX on Macs with Apple Silicon, whisper.cpp elsewhere.
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(any(feature = "cpp", not(all(target_os = "macos", target_arch = "aarch64"))))]
+mod cpp;
+pub mod hardware;
+#[cfg(all(target_os = "macos", target_arch = "aarch64", not(feature = "cpp")))]
 mod mlx;
 pub mod models;
 
@@ -50,16 +52,46 @@ pub trait Engine {
     ) -> Result<Value>;
 }
 
-pub const SUPPORTED: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
-
 /// Loads a model that is on this computer. The engine has to stay on the thread that loaded it.
 /// `resources`: the folder with the files that come with the program.
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(all(target_os = "macos", target_arch = "aarch64", not(feature = "cpp")))]
 pub fn load(model: &Model, resources: Option<&Path>) -> Result<Box<dyn Engine>> {
     Ok(Box::new(mlx::Mlx::load(&model.dir().ok_or(Error::NoModel)?, resources)?))
 }
 
-#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
-pub fn load(_: &Model, _: Option<&Path>) -> Result<Box<dyn Engine>> {
-    Err(Error::Unsupported)
+#[cfg(any(feature = "cpp", not(all(target_os = "macos", target_arch = "aarch64"))))]
+pub fn load(model: &Model, _: Option<&Path>) -> Result<Box<dyn Engine>> {
+    Ok(Box::new(cpp::Cpp::load(&model.weights().ok_or(Error::NoModel)?)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Loads models from the internet: `cargo test --release -p batch-stt-whisper -- --ignored --nocapture`.
+    /// With other names in `MODELS`, such as "small large", it tells what they cost compared to the trial.
+    #[test]
+    #[ignore]
+    fn turns_the_trial_recording_into_text() {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src-tauri/trial/kafka.mp3");
+        let samples = batch_stt_archive::audio::speech(&file).unwrap();
+        let names = std::env::var("MODELS").unwrap_or_default();
+        for model in std::iter::once(&models::TRIAL).chain(names.split_whitespace().map(|n| models::find(n).unwrap())) {
+            if model.dir().is_none() {
+                model.fetch(&mut |_| true).unwrap();
+            }
+            let engine = load(model, None).unwrap();
+            for _ in 0..2 {
+                let start = std::time::Instant::now();
+                let mut last = 0.0;
+                let result = engine.transcribe(&samples, Some("de"), &mut |p| { last = p.done; true }).unwrap();
+                println!("{}: {:.2} s, {last}", model.id, start.elapsed().as_secs_f64());
+                let text: String = result["segments"].as_array().unwrap().iter().map(|s| s["text"].as_str().unwrap()).collect();
+                println!("{text}");
+                assert!(text.to_lowercase().contains("zimmer") && last > 0.9);
+            }
+            let stopped = engine.transcribe(&samples, None, &mut |_| false);
+            assert!(matches!(stopped, Err(Error::Cancelled)));
+        }
+    }
 }
