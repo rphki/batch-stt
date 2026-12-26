@@ -1,93 +1,250 @@
 # BatchSTT
 
-Wandelt Diktate und andere Aufnahmen in Text um, ganze Ordner auf einmal, und zeigt sie danach zum Anhören, Korrigieren und Weiterverarbeiten. Die Umwandlung mit Whisper läuft auf dem eigenen Computer, keine Aufnahme verlässt ihn. Nur wer einen KI-Dienst einrichtet, schickt ihm auf Wunsch einzelne Texte.
+BatchSTT turns dictations and other voice recordings into text, whole folders at a time. Afterwards you
+listen back, correct the text and turn it into something you can use, all in one desktop app.
 
-BatchSTT ist vor allem für den Mac gebaut, weil Whisper dort dank Apple-Chip richtig schnell läuft. Fassungen für Windows und Linux gibt es auch, sie sind **experimentell**: einfach ausprobieren, your mileage may vary.
+- **Batch transcription:** point it at a folder, choose a language and a model, press *Start*. Subfolders
+  are included and recordings that already have a text are skipped.
+- **Local:** Whisper runs on your own computer. Your recordings are never uploaded.
+- **Review:** play a recording segment by segment, correct what was misheard and tick it off when it is done.
+- **Optional AI:** a language model cleans up the text or turns it into a structured version, on your own
+  computer or with a cloud service of your choice.
 
-Mit KI-Agenten gebaut. Wie das geht, zeige ich in Workshops: [rphki.com](https://rphki.com). Beratung für eigene Software- und KI-Projekte: [customwebcode.com](https://customwebcode.com).
+![A dictation split into segments, with the list of recordings and the player](docs/images/review.webp)
 
-## Warum es das gibt
+BatchSTT is **built for the Mac first**, because Whisper is fast on Apple chips. The versions for Windows and
+Linux are **experimental**: try them out, your mileage may vary.
 
-Ich habe ein großes Archiv mit Diktaten. Es über die Whisper-API von OpenAI umzuwandeln, hätte nach meiner Rechnung ein paar hundert Euro gekostet. Für das Geld kaufe ich mir lieber einen Mac, den habe ich danach noch. Also wandelt BatchSTT die Aufnahmen auf dem eigenen Computer um.
+> **Status:** early stage (`0.x`). The builds are not signed or notarized, see
+> [Download and installation](#download-and-installation). The app is available in English and German.
 
-Die Texte danach mit KI zu bereinigen, kostet auch über eine API nicht mehr viel. Wenn die Privatsphäre keine Rolle spielt, liefert ein Cloud-Modell wie Claude dabei bessere Ergebnisse als lokale KI. Für Vertrauliches geht es lokal.
+## Features
 
-## Was der Computer können muss
+### Transcribe whole folders
 
-| | Mac | Windows, Linux (experimentell) |
-|---|---|---|
-| System | macOS 26.2 oder neuer | Windows 10/11 oder ein Linux mit WebKitGTK 4.1, etwa ab Ubuntu 22.04 |
-| Prozessor | Apple-Chip (M1 oder neuer), **kein Intel-Mac** | 64 Bit, Intel oder AMD, mit AVX2 (etwa ab 2013 bis 2015) |
-| Whisper läuft auf | der Grafikeinheit, mit MLX | dem Prozessor, mit whisper.cpp |
+![A folder being transcribed, with the progress of each recording](docs/images/transcribe.webp)
 
-macOS 26.2 (Tahoe) ist im Dezember 2025 erschienen. Es ist ein kostenloses Update für jeden Mac mit Apple-Chip.
+- The queue shows the progress of every recording and the latest text. The computer stays awake until
+  everything is done, so you can let it run overnight.
+- Choose the language or let Whisper detect it.
+- Choose between three models. The app downloads the one you need once from Hugging Face. After that,
+  transcribing works without internet.
 
-**Tempo:** Ein M5 mit 24 GB schafft mit dem besten Modell rund das Zehnfache der Echtzeit, 10 Stunden Aufnahme also in etwa 1 Stunde. Unter Windows und Linux nutzt BatchSTT die Grafikkarte noch nicht und ist deutlich langsamer, mit dem besten Modell oft langsamer als das Anhören. Dort ist deshalb das kleine Modell voreingestellt.
+  | Model | Download |
+  | --- | --- |
+  | Best quality (Whisper large-v3) | 3.1 GB |
+  | Faster (Whisper large-v3-turbo) | 1.6 GB |
+  | Small (Whisper small) | 0.5 GB |
 
-**Probelauf:** Beim ersten Start schätzt BatchSTT grob ein, was der Computer schafft. Auf Wunsch lädt es das kleinste Whisper-Modell (rund 75 MB), wandelt eine Minute Testaufnahme um und sagt, wie lange 1 Stunde Aufnahme ungefähr dauert. Später geht das jederzeit unter „Computer testen“.
+- If Whisper gets stuck repeating itself, the app notices and tries again.
 
-**Lokale KI für die Texte** ist auf dem M5 mit 24 GB brauchbar, aber nicht überragend. Auf Computern mit weniger Speicher oder ohne große Grafikkarte ist der API-Schlüssel eines Cloud-Dienstes meist die bessere Wahl.
+### Listen back and correct
 
-## Installieren
+- Play each segment on its own or the whole recording, at the speed you like.
+- Let the app mark passages Whisper was not sure about.
+- Correct a segment and go back to the original at any time.
+- Search the texts of all folders, mark important recordings and see what is still to review.
 
-Alle Fassungen stehen unter [Releases](https://github.com/rphki/batch-stt/releases).
+### Clean up with AI
 
-- **Mac:** DMG öffnen und BatchSTT in den Ordner „Programme“ ziehen. Das Programm ist nicht bei Apple beglaubigt, deshalb warnt macOS beim ersten Start. Dann unter Systemeinstellungen, Datenschutz & Sicherheit „Dennoch öffnen“ wählen. Falls macOS das Programm für beschädigt hält:
+![The compiled text next to the original segments](docs/images/compiled-text.webp)
 
-      xattr -dr com.apple.quarantine /Applications/BatchSTT.app
+- *Clean up with AI* repairs misheard words and removes fillers, for one segment or the whole recording. You
+  can compare every change with the original and undo it.
+- *Compiled text* joins the segments into one continuous text with paragraphs, headings and lists, which you
+  can save as Markdown.
+- Use a **local server** such as Ollama, LM Studio or llama.cpp, or a **cloud service** (Claude, OpenAI,
+  Mistral or Grok) with your own API key.
 
-- **Windows:** die Datei `…-setup.exe` starten. Das Programm ist nicht signiert, deshalb warnt Windows. Dann „Weitere Informationen“ und „Trotzdem ausführen“ wählen.
-- **Linux:** das Paket `.deb` (Debian, Ubuntu) oder `.rpm` (Fedora) mit der Paketverwaltung installieren, zum Beispiel `sudo apt install ./BatchSTT_….deb`.
+AI is optional. Transcribing, playing and correcting work without it.
 
-## Tonformate
+*The recordings and texts in the screenshots are made up.*
 
-- **Ohne Zutun:** MP3, WAV, FLAC, AIFF, CAF und OGG/Vorbis.
-- **Über das Betriebssystem:** M4A, MP4, 3GA und AAC, also auch Sprachmemos vom iPhone, dazu AMR. BatchSTT bringt dafür keinen eigenen Decoder mit, weil AAC Lizenzfragen aufwirft. Auf dem Mac liest sie macOS, unter Windows Media Foundation, unter Linux das installierte `ffmpeg`. Ob auch AMR geht, hängt unter Windows und Linux vom System ab.
-- **WMA und AVI:** auf dem Mac nicht möglich. Solche Dateien vorher in MP3 oder WAV umwandeln.
+## Privacy
 
-Kann das Betriebssystem eine Datei nicht lesen, sagt das Programm das.
+- Recordings never leave your computer.
+- Texts are only sent to an AI service if you set one up and start it yourself. Before anything goes to an
+  address outside your own network, the app asks.
+- API keys are kept in the keychain of the system, not in a file.
+- Results are plain files next to each recording: `.txt` with the text, `.json` with the segments and times,
+  `.edits.json` with your corrections and `.ai.json` with the changes made by AI. They are not encrypted.
 
-## Bauen
+## System requirements
 
-Auf dem Mac braucht es Rust, Node und Xcode mit Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`). `python3` holt nur beim Einrichten CMake nach `.deps/`.
+| | Mac | Windows and Linux (experimental) |
+| --- | --- | --- |
+| System | **macOS 26.2** or later | Windows 10/11, or a Linux with WebKitGTK 4.1 (Ubuntu 22.04 or later) |
+| Processor | Apple chip (M1 or later), **no Intel Macs** | 64-bit Intel or AMD with AVX2 (since about 2013 to 2015) |
+| Whisper runs on | the GPU, with [MLX](https://github.com/ml-explore/mlx) | the graphics card (Nvidia, AMD or Intel, with Vulkan 1.2) or the processor, with [whisper.cpp](https://github.com/ggml-org/whisper.cpp) |
 
-    scripts/setup.sh
-    cd viewer
-    npm install
-    npx tauri build                  # DMG unter viewer/target/release/bundle/dmg/
-    npx tauri dev                    # zum Entwickeln
+macOS 26.2 (Tahoe) came out in December 2025 and is a free update for every Mac with an Apple chip.
 
-Unter Windows und Linux braucht es statt Xcode CMake, LLVM (libclang) und einen C++-Compiler, unter Linux dazu die [Pakete für Tauri](https://tauri.app/start/prerequisites/#linux). `scripts/setup.sh` entfällt, dafür muss `CMAKE=cmake` gesetzt sein. Wie es genau geht, steht in [release.yml](.github/workflows/release.yml): Ein Tag wie `v0.3.0` baut dort die Installer und legt sie in einen Release-Entwurf. Das DMG kommt von Hand dazu.
+### How fast is it?
 
-Aus dem Hauptordner geht nach dem Einrichten auch `pnpm tauri dev` oder `npm run tauri dev`.
+- **Mac:** an M5 with 24 GB transcribes at about ten times the speed of listening with the best model, so 10
+  hours of recordings take about 1 hour.
+- **Windows and Linux:** it depends on the graphics card. Without a suitable one the processor does the work.
+  That is much slower, and with the best model often slower than listening. The small model is therefore
+  preselected.
 
-Das Sprachmodell lädt die App beim ersten Umwandeln von Hugging Face, in denselben Cache wie andere Programme.
+**Try it on your computer:** on the first start, BatchSTT offers a short trial. It downloads the smallest
+Whisper model (about 75 MB), transcribes one minute of a test recording and estimates how long 1 hour of
+recording takes. On Windows and Linux it measures both the graphics card and the processor and uses the faster
+one. You can repeat the trial under *Test this computer*. If the graphics driver causes trouble, choose
+*Processor only* there.
 
-## Aufbau
+**Local AI for the texts** is usable on an M5 with 24 GB, but not outstanding. On computers with less memory
+or without a large graphics card, a cloud service usually gives better results.
 
-- `src/`: Whisper auf Apple MLX, dazu ein kleines Programm für die Kommandozeile
-- `viewer/`: die App, siehe [viewer/README.md](viewer/README.md)
-- `scripts/`: Einrichten, Bauen, Vergleichen
+## Download and installation
 
-## Kommandozeile
+Download BatchSTT from the [latest release](https://github.com/rphki/batch-stt/releases/latest) and pick the
+file for your system:
 
-    scripts/build.sh
-    target/release/batch-stt AUFNAHME --language de
+| System | File |
+| --- | --- |
+| macOS (Apple chip) | `BatchSTT_<version>_aarch64.dmg` |
+| Windows (experimental) | `BatchSTT_<version>_x64-setup.exe` |
+| Debian, Ubuntu and relatives (experimental) | `BatchSTT_<version>_amd64.deb` |
+| Fedora and relatives (experimental) | `BatchSTT-<version>-1.x86_64.rpm` |
 
-Standardmodell ist `mlx-community/whisper-large-v3-mlx`; hier muss es schon im Hugging-Face-Cache liegen. `--json DATEI` schreibt zusätzlich Segmente und Zeiten.
+The app is not signed with Apple or Microsoft, so the system shows a warning the first time you start it.
 
-`scripts/compare.sh AUFNAHME [MODELL] [SPRACHE] [LÄUFE]` vergleicht Text und Tempo mit dem früheren Python-Programm in `../mlx-whisper-batch` (sonst `OLD_PROJECT` setzen).
+**macOS**
 
-## Bekannte Grenzen der Umwandlung
+1. Open the `.dmg` and drag BatchSTT into the *Applications* folder.
+2. Start BatchSTT once and close the warning.
+3. Open *System Settings → Privacy & Security*, scroll down and click *Open Anyway* next to BatchSTT.
 
-- **Resampling:** Bei Aufnahmen, die nicht schon 16 kHz mono sind, rechnet Rust anders um als ffmpeg. Einzelne Wörter können dadurch vom Python-Programm abweichen.
-- **Zufall:** Verwirft Whisper einen Abschnitt, versucht es ihn mit Zufallsauswahl erneut. Diese Stellen unterscheiden sich von Lauf zu Lauf, auch in Python.
-- **Sackgasse in den Zeitstempel-Regeln:** Wie in mlx-whisper 0.4.3 können bei diesen Neuversuchen alle Token gesperrt sein. Dann entsteht unsinniger Text.
-- Nicht enthalten: Wort-Zeitstempel, quantisierte und rein englische Modelle.
-- `mlx-rs` ist auf einen Commit festgelegt, der MLX 0.32.4 mitbringt.
+If macOS says the app is damaged, remove the quarantine flag in Terminal:
 
-## Lizenz
+```bash
+xattr -dr com.apple.quarantine /Applications/BatchSTT.app
+```
 
-Copyright 2026 Raphael Kirchner. Der Code steht unter der [Apache License 2.0](LICENSE). Das Programmsymbol und das Foto im Fenster „Über BatchSTT“ sind davon ausgenommen, alle Rechte daran bleiben vorbehalten, siehe [NOTICE](NOTICE).
+**Windows**
 
-Die Lizenztexte aller mitgelieferten Bibliotheken entstehen beim Bauen und stehen in der App unter „Über BatchSTT“.
+Run the installer. If Windows warns, click *More info* and then *Run anyway*.
+
+**Linux**
+
+Install the package with your package manager, for example `sudo apt install ./BatchSTT_*_amd64.deb`.
+
+## Audio formats
+
+| Format | Mac | Windows | Linux |
+| --- | --- | --- | --- |
+| MP3, WAV, FLAC, AIFF, CAF, OGG/Vorbis | yes | yes | yes |
+| M4A, MP4, 3GA, AAC (such as iPhone voice memos) | yes, read by macOS | read by Windows (Media Foundation) | needs `ffmpeg` installed |
+| AMR | yes, read by macOS | depends on the system | depends on the installed `ffmpeg` |
+| WMA, AVI | no | not tested | not tested |
+
+BatchSTT contains no AAC decoder of its own, because AAC raises licensing questions. It leaves these formats
+to the operating system. If a file cannot be read, the app says so. Convert it to MP3 or WAV first.
+
+## Known limits
+
+- On Windows and Linux, the graphics card support has so far only been tested in automated builds with a
+  simulated card.
+- There are no word timestamps. Quantized and English-only models are not supported.
+- Whisper makes mistakes, especially with names and unclear speech. When it retries a difficult passage, the
+  result can differ from run to run and is occasionally nonsense. Check important texts against the recording.
+
+## Development
+
+BatchSTT is built with Tauri 2: a Rust core with a Svelte frontend.
+
+| Folder | Contents |
+| --- | --- |
+| `src/` | Whisper on Apple MLX, a Rust port of mlx-whisper, with a small command line program |
+| `viewer/` | the desktop app, see [viewer/README.md](viewer/README.md) (in German) |
+| `scripts/` | setup, build and comparison |
+
+### Building on a Mac
+
+Requirements: Rust, Node.js, and Xcode with the Metal Toolchain
+(`xcodebuild -downloadComponent MetalToolchain`). `python3` is only used during setup, to fetch CMake into
+`.deps/`.
+
+```bash
+scripts/setup.sh
+cd viewer
+npm install
+npx tauri dev      # run the app in development mode
+npx tauri build    # DMG in viewer/target/release/bundle/dmg/
+```
+
+After the setup, `npm run tauri dev` and `pnpm tauri dev` also work from the root folder.
+
+### Building on Windows and Linux
+
+Instead of Xcode you need CMake, LLVM (libclang), a C++ compiler and the
+[Vulkan SDK](https://vulkan.lunarg.com/sdk/home), on Linux also the
+[packages for Tauri](https://tauri.app/start/prerequisites/#linux). Skip `scripts/setup.sh` and set
+`CMAKE=cmake`. [release.yml](.github/workflows/release.yml) shows every step.
+
+### Checks
+
+```bash
+cd viewer
+npm run check      # type-check the frontend
+cargo test -p batch-stt-archive -p batch-stt-ai -p batch-stt-whisper
+```
+
+### Command line (Mac)
+
+```bash
+scripts/build.sh
+target/release/batch-stt RECORDING --language en --json result.json
+```
+
+The default model is `mlx-community/whisper-large-v3-mlx`. The command line program does not download it, so it
+must already be in the Hugging Face cache, for example because the app has loaded it. `--json` also writes
+the segments and times.
+
+`scripts/compare.sh RECORDING [MODEL] [LANGUAGE] [RUNS]` compares text and speed with the earlier Python
+version, [batch-stt-mlx](https://github.com/rphki/batch-stt-mlx). It expects that project in
+`../mlx-whisper-batch`, or wherever `OLD_PROJECT` points.
+
+### Publishing a new version
+
+A tag such as `v0.4.0` builds the installers for Windows and Linux and puts them into a draft release. The DMG
+is built on a Mac and added by hand.
+
+### Technical notes
+
+- Recordings that are not 16 kHz mono are resampled differently than in ffmpeg, so single words can differ from
+  the Python version.
+- As in mlx-whisper 0.4.3, the timestamp rules can block all tokens when a passage is retried. The result is
+  nonsense text.
+- `mlx-rs` is pinned to a commit that includes MLX 0.32.4.
+
+## Background
+
+BatchSTT was made to transcribe a large archive of dictations locally instead of paying for a cloud service. It
+is the successor of [batch-stt-mlx](https://github.com/rphki/batch-stt-mlx), a Python program for the Mac.
+
+## Contributing
+
+Bug reports and ideas are welcome as [issues](https://github.com/rphki/batch-stt/issues). Please do not attach
+private recordings. Report vulnerabilities privately, see [SECURITY.md](SECURITY.md).
+
+## Author
+
+BatchSTT is made by Raphael Kirchner.
+
+- Built with AI agents. I show how in my workshops: [rphki.com](https://rphki.com)
+- Consulting for software and AI projects: [customwebcode.com](https://customwebcode.com)
+
+## License
+
+The source code is licensed under [Apache-2.0](LICENSE).
+
+The application icon in [`viewer/src-tauri/icons/`](viewer/src-tauri/icons/) is excluded: Copyright 2026 Raphael
+Kirchner, all rights reserved (see [its license](viewer/src-tauri/icons/LICENSE) and [NOTICE](NOTICE)). Forks and
+redistributed builds must use their own icon.
+
+The photo in [`viewer/src/photo/`](viewer/src/photo/) is excluded as well: Copyright 2026 Johanna Soll, all rights
+reserved (see [its license](viewer/src/photo/LICENSE)). Forks and redistributed builds must remove it.
+
+The licenses of the libraries in the app are listed under *About BatchSTT → Third-party licenses*.

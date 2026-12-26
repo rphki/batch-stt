@@ -1,6 +1,7 @@
 //! Turning recordings into text, one after the other, while the window stays usable.
 
 use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -45,6 +46,9 @@ enum Event<'a> {
     Download { model: &'a str, done: u64 },
     /// The recording is being read and the model loaded.
     Begin { id: &'a str },
+    /// The model is loaded. `graphics`: the card it runs on; none for the processor.
+    #[cfg(not(target_os = "macos"))]
+    Loaded { graphics: Option<&'a str> },
     Progress { id: &'a str, done: f64, text: &'a str },
     Done { id: &'a str, item: &'a Item },
     /// Somebody else had converted it before its turn came.
@@ -59,6 +63,8 @@ struct Job {
     id: String,
     model: &'static Model,
     language: Option<String>,
+    /// Use the graphics card if possible. Means nothing on a Mac.
+    graphics: bool,
     /// Convert it even if there is a text already.
     again: bool,
 }
@@ -112,6 +118,7 @@ pub fn convert_start(
     ids: Vec<String>,
     model: String,
     language: Option<String>,
+    graphics: bool,
     again: bool,
 ) -> Result<(), String> {
     let model = models::find(&model).ok_or("unknown model")?;
@@ -119,7 +126,7 @@ pub fn convert_start(
     if line.running && converter.stopped() {
         return Err("the last run is still stopping".into());
     }
-    let jobs = ids.into_iter().map(|id| Job { id, model, language: language.clone(), again });
+    let jobs = ids.into_iter().map(|id| Job { id, model, language: language.clone(), graphics, again });
     line.jobs.extend(jobs);
     if !line.running && !line.jobs.is_empty() {
         line.running = true;
@@ -139,6 +146,7 @@ pub fn convert_stop(converter: State<Converter>) {
 /// Closes the program although a conversion is running.
 #[tauri::command]
 pub fn quit(app: AppHandle) {
+    drop(Mark(Mark::file(&app))); // this is no crash
     app.exit(0);
 }
 
@@ -153,10 +161,21 @@ pub struct Failure {
     message: String,
 }
 
+/// How many seconds of sound one second is enough for, with the smallest model.
+#[derive(Serialize)]
+pub struct Speeds {
+    /// Of the processor; on a Mac of everything together.
+    speed: f64,
+    /// Of the graphics card. None if there is no choice, 0 if it did not work.
+    graphics: Option<f64>,
+    /// Its name.
+    card: Option<String>,
+}
+
 /// Converts the trial recording with the smallest model, which is downloaded if necessary.
-/// Returns how many seconds of sound one second is enough for. `convert_stop` stops it.
+/// `convert_stop` stops it.
 #[tauri::command(async)]
-pub fn trial(app: AppHandle, converter: State<Converter>) -> Result<f64, Failure> {
+pub fn trial(app: AppHandle, converter: State<Converter>) -> Result<Speeds, Failure> {
     {
         let mut line = converter.lock();
         if line.running {
@@ -180,7 +199,7 @@ pub fn trial(app: AppHandle, converter: State<Converter>) -> Result<f64, Failure
     result.map_err(|e| Failure { name: name(&e), message: e.to_string() })
 }
 
-fn measure(app: &AppHandle) -> Result<f64, Error> {
+fn measure(app: &AppHandle) -> Result<Speeds, Error> {
     let converter = app.state::<Converter>();
     let other = |e: &dyn std::fmt::Display| Error::Other(e.to_string());
     if TRIAL.dir().is_none() {
@@ -196,25 +215,94 @@ fn measure(app: &AppHandle) -> Result<f64, Error> {
     let _ = app.emit(TRIAL_EVENT, 1.0);
     let dir = crate::cache_dir(app).map_err(|e| other(&e))?;
     std::fs::create_dir_all(&dir).map_err(|e| other(&e))?;
-    let file = dir.join("trial.mp3");
-    std::fs::write(&file, TRIAL_SOUND).map_err(|e| other(&e))?;
-    let samples = audio::speech(&file).map_err(|e| other(&e))?;
+    let sound = dir.join("trial.mp3");
+    std::fs::write(&sound, TRIAL_SOUND).map_err(|e| other(&e))?;
     let resources = app.path().resource_dir().ok();
-    let engine = batch_stt_whisper::load(&TRIAL, resources.as_deref())?;
+    let (speed, _) = time(&sound, resources.as_deref(), false, &|| converter.stopped())?;
+    let (graphics, card) = if cfg!(target_os = "macos") { (None, None) } else { try_graphics(&converter, &sound)? };
+    Ok(Speeds { speed, graphics, card })
+}
+
+/// The speed, and the graphics card if one was used.
+fn time(
+    sound: &Path,
+    resources: Option<&Path>,
+    graphics: bool,
+    stopped: &dyn Fn() -> bool,
+) -> Result<(f64, Option<String>), Error> {
+    let samples = audio::speech(sound).map_err(|e| Error::Other(e.to_string()))?;
+    let engine = batch_stt_whisper::load(&TRIAL, resources, graphics)?;
     let run = || {
         let start = Instant::now();
-        let result = engine.transcribe(&samples, Some("de"), &mut |_| !converter.stopped())?;
+        let result = engine.transcribe(&samples, Some("de"), &mut |_| !stopped())?;
         if result["text"].as_str().is_none_or(|t| t.len() < 100) {
             return Err(Error::Other("no text came out".into()));
         }
         Ok(start.elapsed())
     };
     let mut took = run()?;
-    // The first time includes preparations, which matter only on fast computers.
-    if took < Duration::from_secs(10) {
+    // The first time includes preparations, which matter only on fast computers. With a graphics
+    // card they can take long everywhere.
+    if graphics || took < Duration::from_secs(10) {
         took = took.min(run()?);
     }
-    Ok(samples.len() as f64 / audio::SPEECH_RATE as f64 / took.as_secs_f64().max(0.001))
+    let speed = samples.len() as f64 / audio::SPEECH_RATE as f64 / took.as_secs_f64().max(0.001);
+    Ok((speed, engine.graphics().map(str::to_owned)))
+}
+
+/// Makes this program measure the graphics card and end, see `try_graphics`.
+pub const MEASURE: &str = "--measure-graphics";
+/// If it takes longer than this, something hangs, or it is of no use.
+const PATIENCE: Duration = Duration::from_secs(240);
+
+/// Measures the graphics card in a program of its own: a bad driver can crash or hang it, and this
+/// one goes on.
+fn try_graphics(converter: &Converter, sound: &Path) -> Result<(Option<f64>, Option<String>), Error> {
+    use std::process::{Command, Stdio};
+    let failed = Ok((Some(0.0), None));
+    let Ok(program) = std::env::current_exe() else { return failed };
+    let mut command = Command::new(program);
+    command.arg(MEASURE).arg(sound).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    let Ok(mut child) = command.spawn() else { return failed };
+    let start = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if converter.stopped() || start.elapsed() > PATIENCE => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return if converter.stopped() { Err(Error::Cancelled) } else { failed };
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(100)),
+            Err(_) => return failed,
+        }
+    };
+    // Two short lines, which fit into the pipe.
+    let answer = child.stdout.take().and_then(|out| std::io::read_to_string(out).ok()).unwrap_or_default();
+    let mut lines = answer.lines();
+    match (status.success(), lines.next().and_then(|l| l.parse().ok()), lines.next()) {
+        (true, Some(speed), Some(card)) => Ok((Some(speed), Some(card.to_owned()))),
+        // It works, but without a graphics card.
+        (true, Some(_), None) => Ok((None, None)),
+        _ => failed,
+    }
+}
+
+/// The other side of `try_graphics`. Returns the exit code.
+pub fn measure_graphics(sound: &Path) -> i32 {
+    match time(sound, None, true, &|| false) {
+        Ok((speed, card)) => {
+            println!("{speed}");
+            if let Some(card) = card {
+                println!("{card}");
+            }
+            0
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            1
+        }
+    }
 }
 
 fn send(app: &AppHandle, event: Event) {
@@ -251,7 +339,8 @@ fn work(app: &AppHandle) {
 fn run(app: &AppHandle) -> Result<(), Error> {
     let converter = app.state::<Converter>();
     let _awake = Awake::new();
-    let mut engine: Option<(&'static str, Box<dyn Engine>)> = None;
+    let mut engine: Option<((&'static str, bool), Box<dyn Engine>)> = None;
+    let mut mark = None;
     while let Some(job) = converter.next() {
         let id = job.id.as_str();
         let found = app.state::<Archive>().lock().item(id).map(|i| !job.again && (i.ready || i.has_text));
@@ -263,9 +352,11 @@ fn run(app: &AppHandle) -> Result<(), Error> {
                 continue;
             }
         }
-        if engine.as_ref().is_none_or(|(loaded, _)| *loaded != job.model.id) {
+        let wanted = (job.model.id, job.graphics);
+        if engine.as_ref().is_none_or(|(loaded, _)| *loaded != wanted) {
             // Two models at once might not fit into memory.
             engine = None;
+            mark = None; // before the next one, which is the same file
             if job.model.dir().is_none() {
                 fetch(app, &converter, job.model)?;
             }
@@ -275,7 +366,14 @@ fn run(app: &AppHandle) -> Result<(), Error> {
             Some((_, engine)) => engine,
             none => {
                 let resources = app.path().resource_dir().ok();
-                &mut none.insert((job.model.id, batch_stt_whisper::load(job.model, resources.as_deref())?)).1
+                mark = job.graphics.then(|| Mark::set(app));
+                let loaded = batch_stt_whisper::load(job.model, resources.as_deref(), job.graphics)?;
+                if loaded.graphics().is_none() {
+                    mark = None;
+                }
+                #[cfg(not(target_os = "macos"))]
+                send(app, Event::Loaded { graphics: loaded.graphics() });
+                &mut none.insert((wanted, loaded)).1
             }
         };
         match convert(app, &converter, engine.as_ref(), &job) {
@@ -284,7 +382,43 @@ fn run(app: &AppHandle) -> Result<(), Error> {
             Err((name, message)) => send(app, Event::Failed { id, name, message }),
         }
     }
+    drop(engine);
+    drop(mark);
     if converter.stopped() { Err(Error::Cancelled) } else { Ok(()) }
+}
+
+/// A file that is there while the graphics card works. If the program finds it when it starts, the
+/// last one crashed, most likely because of the driver.
+struct Mark(Option<PathBuf>);
+
+impl Mark {
+    fn file(app: &AppHandle) -> Option<PathBuf> {
+        // A Mac has no choice, see `batch_stt_whisper::load`.
+        if cfg!(target_os = "macos") { None } else { Some(app.path().app_config_dir().ok()?.join("graphics")) }
+    }
+
+    fn set(app: &AppHandle) -> Self {
+        let file = Self::file(app);
+        if let Some(file) = &file {
+            let _ = file.parent().map(std::fs::create_dir_all);
+            let _ = std::fs::write(file, "");
+        }
+        Self(file)
+    }
+}
+
+impl Drop for Mark {
+    fn drop(&mut self) {
+        if let Some(file) = &self.0 {
+            let _ = std::fs::remove_file(file);
+        }
+    }
+}
+
+/// Whether the program crashed the last time while the graphics card was working. Says so once.
+#[tauri::command(async)]
+pub fn graphics_crashed(app: AppHandle, converter: State<Converter>) -> bool {
+    !converter.running() && Mark::file(&app).is_some_and(|f| std::fs::remove_file(f).is_ok())
 }
 
 fn fetch(app: &AppHandle, converter: &Converter, model: &Model) -> Result<(), Error> {

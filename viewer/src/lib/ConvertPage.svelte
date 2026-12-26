@@ -76,7 +76,10 @@
   <header>
     <div class="heading">
       <h1 role="status">{title}</h1>
-      <p>{t(convert.running ? 'convertAwake' : 'convertLocal')}</p>
+      <p>
+        {t(convert.running ? 'convertAwake' : 'convertLocal')}
+        {#if convert.running && convert.graphics !== undefined}{convert.graphics ? t('convertOnCard', { name: convert.graphics }) : t('convertOnProcessor')}{/if}
+      </p>
     </div>
     {#if convert.running}
       <button class="button big" disabled={convert.stopping} onclick={() => convert.stop().catch(onerror)}>{t('cancel')}</button>

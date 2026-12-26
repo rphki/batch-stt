@@ -5,7 +5,7 @@
   import type { Hardware, SpeechModel } from './api';
   import { convert, explain } from './convert.svelte';
   import { formatNumber, t } from './i18n';
-  import { keep, prefs } from './prefs.svelte';
+  import { keep, prefs, useGraphics } from './prefs.svelte';
 
   interface Props {
     onerror: (error: unknown) => void;
@@ -44,8 +44,14 @@
     return room >= good ? 'checkAiGood' : room >= some ? 'checkAiTry' : 'checkAiNo';
   });
 
-  /** Minutes for one hour of sound. */
-  const minutes = (m: SpeechModel) => (60 * m.cost) / prefs.speed;
+  /** Seconds that a graphics card spends on one minute of sound whatever the model; from an M5. */
+  const FIXED = 0.2;
+  /** Minutes for one hour of sound, which is the same as seconds for one minute. */
+  function minutes(m: SpeechModel): number {
+    if (!prefs.graphics || !useGraphics()) return (60 * m.cost) / prefs.speed;
+    // The costs are those of the processor. They fit for a card too, once the fixed part is off.
+    return FIXED + Math.max(60 / prefs.graphics - FIXED, 0.02) * m.cost;
+  }
   function duration(m: SpeechModel): string {
     const n = minutes(m);
     if (n < 1) return t('checkUnderMinute');
@@ -53,10 +59,23 @@
     if (n < 90) return t('checkMinutes', { n: formatNumber(n < 10 ? Math.round(n) : Math.round(n / 5) * 5) });
     return t('checkHours', { n: formatNumber(n < 600 ? Math.round(n / 30) / 2 : Math.round(n / 60)) });
   }
+  /** Cards with memory of their own need room for the model; the others use that of the computer. */
+  function fits(m: SpeechModel): boolean {
+    if (!hardware) return true;
+    const own = prefs.graphics && useGraphics() && hardware.vram > GB;
+    return own ? m.size * 1.3 < hardware.vram : !hardware.ram || m.size * 2 < hardware.ram;
+  }
   /** The best model that is faster than listening and fits into memory, else the smallest. */
-  let tip = $derived(
-    convert.models.find((m) => minutes(m) <= 60 && (!hardware?.ram || m.size * 2 < hardware.ram)) ?? convert.models.at(-1),
-  );
+  let tip = $derived(convert.models.find((m) => minutes(m) <= 60 && fits(m)) ?? convert.models.at(-1));
+
+  const times = (n: number) => formatNumber(n < 10 ? Math.round(n * 10) / 10 : Math.round(n));
+  let measured = $derived.by(() => {
+    if (!hardware || hardware.unified) return '';
+    const processor = t('checkProcessor', { n: times(prefs.speed) });
+    if (prefs.graphics === null) return `${processor} ${t('checkCardNone')}`;
+    if (!prefs.graphics) return `${processor} ${t('checkCardFailed')}`;
+    return `${t('checkCard', { name: prefs.card ?? '', n: times(prefs.graphics) })} ${processor}`;
+  });
 
   onMount(() => {
     api.hardware().then((h) => (hardware = h), onerror);
@@ -72,7 +91,7 @@
     loaded = 0;
     failed = '';
     try {
-      prefs.speed = await api.trial();
+      ({ speed: prefs.speed, graphics: prefs.graphics, card: prefs.card } = await api.trial());
       keep();
     } catch (e) {
       const { name, message } = e as { name?: string; message?: string };
@@ -115,7 +134,16 @@
           {/each}
         </ul>
         {#if tip && minutes(tip) > 60}<p>{t('checkSlow')}</p>{/if}
-        <p class="mute">{t('checkRough')}</p>
+        <p class="mute">{t('checkRough')} {measured}</p>
+        {#if prefs.graphics}
+          <label>
+            {t('checkOn')}
+            <select value={prefs.processor ? 'processor' : 'auto'} onchange={(e) => { prefs.processor = e.currentTarget.value === 'processor'; keep(); }}>
+              <option value="auto">{t('checkOnAuto', { name: t(prefs.graphics > prefs.speed ? 'checkOnCard' : 'checkOnProcessor') })}</option>
+              <option value="processor">{t('checkOnlyProcessor')}</option>
+            </select>
+          </label>
+        {/if}
         <button class="button" onclick={start}>{t('checkAgain')}</button>
       {:else}
         <p>{t('checkOffer')}</p>
@@ -154,6 +182,8 @@
   .name { flex: 1; }
   li b { font-variant-numeric: tabular-nums; }
   li .button { min-width: 104px; }
+  label { display: flex; align-items: center; gap: 10px; }
+  select { height: 34px; }
   small { margin-left: 10px; padding: 2px 8px; border-radius: 6px; background: var(--wash); color: var(--accent); font-size: 12px; }
   footer { display: flex; justify-content: flex-end; }
 </style>

@@ -1,4 +1,4 @@
-//! Whisper on the processor, with whisper.cpp.
+//! Whisper on the graphics card (Vulkan) or the processor, with whisper.cpp.
 
 use std::ffi::{c_int, c_void};
 use std::path::Path;
@@ -16,7 +16,29 @@ const SAMPLES_PER_SECOND: f64 = 16_000.0;
 /// How often a stop is noticed within a stretch.
 const PAUSE: Duration = Duration::from_millis(500);
 
-pub struct Cpp(WhisperContext);
+pub struct Cpp {
+    context: WhisperContext,
+    graphics: Option<String>,
+}
+
+/// The graphics card to use: its number for whisper.cpp and its name. One of its own is better
+/// than the one built into the processor.
+fn card() -> Option<(c_int, String)> {
+    // SAFETY: the devices exist until the program ends, and so do their descriptions.
+    let all = unsafe {
+        (0..sys::ggml_backend_dev_count()).map(|i| {
+            let device = sys::ggml_backend_dev_get(i);
+            let name = std::ffi::CStr::from_ptr(sys::ggml_backend_dev_description(device));
+            (sys::ggml_backend_dev_type(device), name.to_string_lossy().into_owned())
+        })
+    };
+    let own = sys::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_GPU;
+    let shared = sys::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_IGPU;
+    // whisper.cpp counts only these.
+    let cards: Vec<_> = all.filter(|(kind, _)| *kind == own || *kind == shared).collect();
+    let best = cards.iter().position(|(kind, _)| *kind == own).or(if cards.is_empty() { None } else { Some(0) })?;
+    Some((best as c_int, cards[best].1.clone()))
+}
 
 fn other(e: impl std::fmt::Display) -> Error {
     Error::Other(e.to_string())
@@ -77,12 +99,25 @@ fn can_run() -> bool {
 }
 
 impl Cpp {
-    pub fn load(model: &Path) -> Result<Self> {
+    pub fn load(model: &Path, graphics: bool) -> Result<Self> {
         if !can_run() {
             return Err(Error::Unsupported);
         }
         whisper_rs::install_logging_hooks(); // without a logger: silence
-        WhisperContext::new_with_params(model, WhisperContextParameters::default()).map(Self).map_err(other)
+        let open = |params: WhisperContextParameters| WhisperContext::new_with_params(model, params).map_err(other);
+        if graphics && let Some((number, name)) = card() {
+            let mut params = WhisperContextParameters::default();
+            params.use_gpu(true).gpu_device(number).flash_attn(true);
+            // The state takes the rest of the memory. If something does not fit, the processor has to do.
+            if let Ok(context) = open(params)
+                && context.create_state().is_ok()
+            {
+                return Ok(Self { context, graphics: Some(name) });
+            }
+        }
+        let mut params = WhisperContextParameters::default();
+        params.use_gpu(false);
+        Ok(Self { context: open(params)?, graphics: None })
     }
 
     /// `context`: lets Whisper see what it wrote before. Better, but it can get stuck that way.
@@ -103,7 +138,7 @@ impl Cpp {
             params.set_abort_callback(Some(should_stop));
             params.set_abort_callback_user_data(data);
         }
-        let mut state = self.0.create_state().map_err(other)?;
+        let mut state = self.context.create_state().map_err(other)?;
         let result = state.full(params, samples);
         if watch.stopped {
             return Err(Error::Cancelled);
@@ -154,5 +189,9 @@ impl Engine for Cpp {
             return Ok(json!({ "text": text, "segments": segments, "language": language }));
         }
         Err(Error::Loop)
+    }
+
+    fn graphics(&self) -> Option<&str> {
+        self.graphics.as_deref()
     }
 }

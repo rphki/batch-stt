@@ -18,7 +18,7 @@ Zwei Ansichten in einem Fenster: Aufnahmen umwandeln, und das Ergebnis Abschnitt
 
 - `core/`: Dateien lesen und schreiben, Suche, Töne (Symphonia, sonst über das Betriebssystem)
 - `ai/`: Sprachmodelle, Aufträge an sie und Prüfung ihrer Antworten; liest und schreibt keine Dateien
-- `whisper/`: Umwandlung hinter einer gemeinsamen Schnittstelle (MLX auf dem Mac, sonst whisper.cpp), Laden der Modelle, Blick auf die Hardware
+- `whisper/`: Umwandlung hinter einer gemeinsamen Schnittstelle (MLX auf dem Mac, sonst whisper.cpp auf Grafikkarte oder Prozessor), Laden der Modelle, Blick auf die Hardware
 - `src-tauri/`: Fenster und Befehle, Warteschlange der Umwandlung, Probelauf
 - `src/`: Oberfläche (Svelte)
 - `licenses/`: Lizenztexte, die `scripts/licenses.mjs` nicht selbst findet

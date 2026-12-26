@@ -50,18 +50,24 @@ pub trait Engine {
         language: Option<&str>,
         report: &mut dyn FnMut(Progress) -> bool,
     ) -> Result<Value>;
+
+    /// The graphics card it works on, if it had the choice and is not on the processor.
+    fn graphics(&self) -> Option<&str> {
+        None
+    }
 }
 
 /// Loads a model that is on this computer. The engine has to stay on the thread that loaded it.
-/// `resources`: the folder with the files that come with the program.
+/// `resources`: the folder with the files that come with the program. `graphics`: use the graphics
+/// card if there is one that works, else the processor. Macs have no choice.
 #[cfg(all(target_os = "macos", target_arch = "aarch64", not(feature = "cpp")))]
-pub fn load(model: &Model, resources: Option<&Path>) -> Result<Box<dyn Engine>> {
+pub fn load(model: &Model, resources: Option<&Path>, _graphics: bool) -> Result<Box<dyn Engine>> {
     Ok(Box::new(mlx::Mlx::load(&model.dir().ok_or(Error::NoModel)?, resources)?))
 }
 
 #[cfg(any(feature = "cpp", not(all(target_os = "macos", target_arch = "aarch64"))))]
-pub fn load(model: &Model, _: Option<&Path>) -> Result<Box<dyn Engine>> {
-    Ok(Box::new(cpp::Cpp::load(&model.weights().ok_or(Error::NoModel)?)?))
+pub fn load(model: &Model, _: Option<&Path>, graphics: bool) -> Result<Box<dyn Engine>> {
+    Ok(Box::new(cpp::Cpp::load(&model.weights().ok_or(Error::NoModel)?, graphics)?))
 }
 
 #[cfg(test)]
@@ -80,7 +86,11 @@ mod tests {
             if model.dir().is_none() {
                 model.fetch(&mut |_| true).unwrap();
             }
-            let engine = load(model, None).unwrap();
+            // GRAPHICS=1 insists on a graphics card.
+            let graphics = std::env::var_os("GRAPHICS").is_some();
+            let engine = load(model, None, graphics).unwrap();
+            println!("{:?}", engine.graphics());
+            assert_eq!(engine.graphics().is_some(), graphics);
             for _ in 0..2 {
                 let start = std::time::Instant::now();
                 let mut last = 0.0;

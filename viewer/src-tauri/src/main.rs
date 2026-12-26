@@ -259,6 +259,11 @@ fn clear_old(dir: &Path) {
 }
 
 fn main() {
+    let mut args = std::env::args_os().skip(1);
+    if args.next().is_some_and(|a| a == convert::MEASURE) {
+        let sound = args.next().unwrap_or_default();
+        std::process::exit(convert::measure_graphics(Path::new(&sound)));
+    }
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
     let builder = builder.menu(menu);
@@ -320,6 +325,7 @@ fn main() {
             convert::convert_stop,
             convert::hardware,
             convert::trial,
+            convert::graphics_crashed,
             convert::quit
         ])
         .run(tauri::generate_context!())
