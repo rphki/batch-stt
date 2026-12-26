@@ -41,6 +41,8 @@ jobs:
         run: |
           # The program should not ask for the Visual C++ runtime.
           echo 'RUSTFLAGS=-C target-feature=+crt-static' >> "$GITHUB_ENV"
+          # The cmake crate would set these without any optimization, and Whisper would take 15 times as long.
+          for language in C CXX; do echo "CMAKE_${language}_FLAGS_RELEASE=-MT -O2 -Ob2 -DNDEBUG" >> "$GITHUB_ENV"; done
           # Windows Server lacks what every normal Windows has. Only the tests need it.
           powershell -Command "Install-WindowsFeature Server-Media-Foundation"
       - name: Prepare Linux
