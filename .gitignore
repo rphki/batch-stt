@@ -40,6 +40,10 @@ ggml-*.bin
 *.ai.json
 batch-stt.log
 
+# Made for the program: a tone, and a public domain reading
+!/viewer/core/tests/tone.m4a
+!/viewer/src-tauri/trial/kafka.mp3
+
 # Packages
 *.zip
 *.dmg

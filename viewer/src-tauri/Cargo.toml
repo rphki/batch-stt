@@ -1,6 +1,6 @@
 [package]
 name = "batch-stt"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 description = "Turns recordings into text, shows and corrects them"
 publish = false
@@ -24,6 +24,7 @@ keyring = { version = "3", features = ["apple-native"] }
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
+windows-sys = { version = "0.61", features = ["Win32_System_Power"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3", features = ["async-secret-service", "crypto-rust", "tokio"] }

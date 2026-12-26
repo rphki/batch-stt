@@ -85,6 +85,18 @@ export interface SpeechModel {
   size: number;
   /** It is on this computer. */
   here: boolean;
+  /** How much longer it takes than the model of the trial, roughly. */
+  cost: number;
+}
+
+export interface Hardware {
+  cpu: string;
+  /** In bytes. */
+  ram: number;
+  /** Memory of the largest graphics card, in bytes. 0 if there is none or nobody can tell. */
+  vram: number;
+  /** Graphics and processor share the memory. */
+  unified: boolean;
 }
 
 export type Link = 'repo' | 'rphki' | 'customwebcode';
@@ -124,6 +136,9 @@ export const convertModels = () => invoke<SpeechModel[]>('convert_models');
 export const convertStart = (ids: string[], model: string, language: string | null, again: boolean) =>
   invoke<void>('convert_start', { ids, model, language, again });
 export const convertStop = () => invoke<void>('convert_stop');
+export const hardware = () => invoke<Hardware>('hardware');
+/** Returns how many seconds of sound one second is enough for, with the smallest model. */
+export const trial = () => invoke<number>('trial');
 export const quit = () => invoke<void>('quit');
 
 export const version = () => invoke<string>('version');

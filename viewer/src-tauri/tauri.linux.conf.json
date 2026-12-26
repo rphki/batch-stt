@@ -1,0 +1,10 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": ["deb", "rpm"],
+    "linux": {
+      "deb": { "recommends": ["ffmpeg", "gstreamer1.0-plugins-good"] },
+      "rpm": { "recommends": ["ffmpeg-free", "gstreamer1-plugins-good"] }
+    }
+  }
+}

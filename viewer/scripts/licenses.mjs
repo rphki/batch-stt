@@ -62,7 +62,9 @@ const groups = new Map();
 for (const p of found) for (const text of new Set(p.texts)) groups.set(text, [...(groups.get(text) ?? []), p]);
 const line = '-'.repeat(72);
 const label = (p) => `${p.name} ${p.version} (${p.license})\n  ${p.url}`;
-const extra = readdirSync(join(root, 'licenses')).filter((f) => f.endsWith('.txt')).sort().map((f) => readFileSync(join(root, 'licenses', f), 'utf8').trim());
+// Each platform has its own engine, see whisper/src/lib.rs.
+const absent = process.platform === 'darwin' ? 'whisper.cpp.txt' : 'mlx.txt';
+const extra = readdirSync(join(root, 'licenses')).filter((f) => f.endsWith('.txt') && f !== absent).sort().map((f) => readFileSync(join(root, 'licenses', f), 'utf8').trim());
 const parts = [
   'BatchSTT contains software by others. The source code of each is at the address given.',
   ...extra,

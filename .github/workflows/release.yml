@@ -1,0 +1,73 @@
+name: Windows and Linux
+
+# Builds the installers for Windows and Linux when a version tag is pushed and puts them into a
+# draft release. The Mac version is built by hand, see README.md.
+on:
+  push:
+    tags: ["v*"]
+    branches: ["claude/project-thread-y91a60"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    permissions:
+      # Create the release and upload to it.
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-2022 }
+          # The oldest one with WebKitGTK 4.1, so that the program also runs on older systems.
+          - { name: Linux, os: ubuntu-22.04 }
+    defaults:
+      run:
+        shell: bash
+        working-directory: viewer
+    env:
+      CMAKE: cmake # instead of the one in .deps, see .cargo/config.toml
+      # Not for the processor of the build machine, but for all with AVX2, see whisper/src/cpp.rs.
+      GGML_NATIVE: "OFF"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare Windows
+        if: runner.os == 'Windows'
+        run: |
+          # The program should not ask for the Visual C++ runtime.
+          echo 'RUSTFLAGS=-C target-feature=+crt-static' >> "$GITHUB_ENV"
+          # Windows Server lacks what every normal Windows has. Only the tests need it.
+          powershell -Command "Install-WindowsFeature Server-Media-Foundation"
+      - name: Prepare Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libclang-dev ffmpeg xvfb
+      - run: rustup update stable && rustup default stable
+      - run: npm ci
+      - name: Test, with the smallest model
+        run: |
+          cargo test --release -p batch-stt-archive -p batch-stt-whisper
+          cargo test --release -p batch-stt-whisper -- --ignored --nocapture
+      - run: npx tauri build
+      - name: See whether it starts
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then start="xvfb-run -a"; fi
+          code=0
+          timeout 20 $start target/release/batch-stt || code=$?
+          # Still running when the time was up.
+          [ "$code" = 124 ]
+      - name: Put into the draft release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --title "BatchSTT ${TAG#v}" --notes ""
+          find target/release/bundle -type f \( -name '*-setup.exe' -o -name '*.deb' -o -name '*.rpm' \) -exec gh release upload "$TAG" --clobber {} +

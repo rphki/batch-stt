@@ -15,16 +15,17 @@
     onadd: () => void;
     onremove: (path: string) => void;
     /** What is shown instead of recordings. */
-    page: 'setup' | 'convert' | null;
+    page: 'setup' | 'convert' | 'check' | null;
     /** Recordings without a text. */
     waiting: number;
     /** Title of the recording being converted. */
     working: string;
     onsetup: () => void;
+    oncheck: () => void;
     onconvert: () => void;
     onabout: () => void;
   }
-  let { folders, scope, count, onpick, onadd, onremove, page, waiting, working, onsetup, onconvert, onabout }: Props = $props();
+  let { folders, scope, count, onpick, onadd, onremove, page, waiting, working, onsetup, oncheck, onconvert, onabout }: Props = $props();
   let closed = $state<Record<string, boolean>>({});
   const smart = ['all', 'open', 'star'] as const;
   const chosen = (s: Scope) => !page && scope === s;
@@ -103,6 +104,9 @@
   <div>
     <div class={['row', { on: page === 'setup' }]}>
       <button class="pick" aria-pressed={page === 'setup'} onclick={onsetup}>{t('aiSetup')}</button>
+    </div>
+    <div class={['row', { on: page === 'check' }]}>
+      <button class="pick" aria-pressed={page === 'check'} onclick={oncheck}>{t('check')}</button>
     </div>
     <div class="row"><button class="pick" onclick={onabout}>{t('about')}</button></div>
   </div>

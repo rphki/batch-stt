@@ -10,7 +10,9 @@ pub mod ai;
 pub mod audio;
 pub mod edits;
 pub mod library;
-#[cfg(target_os = "macos")]
+#[cfg_attr(target_os = "macos", path = "system/macos.rs")]
+#[cfg_attr(windows, path = "system/windows.rs")]
+#[cfg_attr(not(any(target_os = "macos", windows)), path = "system/linux.rs")]
 mod system;
 pub mod transcript;
 

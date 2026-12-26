@@ -1,6 +1,6 @@
 [package]
 name = "batch-stt-archive"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 description = "Reads and edits folders of recordings with Whisper transcripts"
 publish = false
@@ -24,3 +24,9 @@ unicode-normalization = "0.1"
 objc2-audio-toolbox = "0.3"
 objc2-core-audio-types = "0.3"
 objc2-core-foundation = "0.3"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+  "Win32_Foundation", "Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage",
+  "Win32_System_LibraryLoader", "Win32_System_Variant",
+] }
