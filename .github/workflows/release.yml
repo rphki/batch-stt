@@ -5,7 +5,6 @@ name: Windows and Linux
 on:
   push:
     tags: ["v*"]
-    branches: ["claude/project-thread-y91a60"]
   workflow_dispatch:
 
 permissions:
@@ -63,6 +62,12 @@ jobs:
           timeout 20 $start target/release/batch-stt || code=$?
           # Still running when the time was up.
           [ "$code" = 124 ]
+      - name: See that it needs no Visual C++ runtime
+        if: runner.os == 'Windows'
+        run: |
+          "/c/Program Files/LLVM/bin/llvm-objdump" -p target/release/batch-stt.exe | grep 'DLL Name' | tee dlls.txt
+          test -s dlls.txt
+          ! grep -iE 'msvcp|vcruntime|vcomp' dlls.txt
       - name: Put into the draft release
         if: github.ref_type == 'tag'
         env:
