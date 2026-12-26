@@ -5,6 +5,7 @@ name: Windows and Linux
 on:
   push:
     tags: ["v*"]
+    branches: ["claude/project-thread-y91a60"]
   workflow_dispatch:
 
 permissions:
@@ -21,9 +22,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Windows, os: windows-2022 }
+          - { name: Windows, os: windows-2022, target: "D:/t" }
           # The oldest one with WebKitGTK 4.1, so that the program also runs on older systems.
-          - { name: Linux, os: ubuntu-22.04 }
+          - { name: Linux, os: ubuntu-22.04, target: /tmp/t }
     defaults:
       run:
         shell: bash
@@ -32,6 +33,10 @@ jobs:
       CMAKE: cmake # instead of the one in .deps, see .cargo/config.toml
       # Not for the processor of the build machine, but for all with AVX2, see whisper/src/cpp.rs.
       GGML_NATIVE: "OFF"
+      # Short, because the build of the Vulkan shaders exceeds the longest path Windows allows.
+      CARGO_TARGET_DIR: ${{ matrix.target }}
+      # Of the same time as the whisper.cpp in whisper-rs.
+      VULKAN_VERSION: 1.4.335.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,31 +50,50 @@ jobs:
           for language in C CXX; do echo "CMAKE_${language}_FLAGS_RELEASE=-MT -O2 -Ob2 -DNDEBUG" >> "$GITHUB_ENV"; done
           # Windows Server lacks what every normal Windows has. Only the tests need it.
           powershell -Command "Install-WindowsFeature Server-Media-Foundation"
+          curl -sSfLo "$RUNNER_TEMP/vulkan.exe" "https://sdk.lunarg.com/sdk/download/$VULKAN_VERSION/windows/vulkansdk-windows-X64-$VULKAN_VERSION.exe"
+          echo "15096bafc1488177b094fe5f5c8070e8cb5331d665f6905ebbaa44a75cfa316c *$RUNNER_TEMP/vulkan.exe" | sha256sum -c
+          "$RUNNER_TEMP/vulkan.exe" --accept-licenses --default-answer --confirm-command install
+          echo "VULKAN_SDK=C:/VulkanSDK/$VULKAN_VERSION" >> "$GITHUB_ENV"
       - name: Prepare Linux
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libclang-dev ffmpeg xvfb
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libclang-dev ffmpeg xvfb mesa-vulkan-drivers
+          curl -sSfLo /tmp/vulkan.tar.xz "https://sdk.lunarg.com/sdk/download/$VULKAN_VERSION/linux/vulkansdk-linux-x86_64-$VULKAN_VERSION.tar.xz"
+          echo "ccab8047f33ef848e3928c7fdd19987b35da3085ad20178f473acc230fa3c5f2 /tmp/vulkan.tar.xz" | sha256sum -c
+          mkdir /tmp/vulkan && tar -xf /tmp/vulkan.tar.xz -C /tmp/vulkan
+          sdk=/tmp/vulkan/$VULKAN_VERSION/x86_64
+          echo "$sdk/bin" >> "$GITHUB_PATH"
+          { echo "VULKAN_SDK=$sdk"; echo "CMAKE_PREFIX_PATH=$sdk"; echo "LIBRARY_PATH=$sdk/lib"; } >> "$GITHUB_ENV"
       - run: rustup update stable && rustup default stable
       - run: npm ci
       - name: Test, with the smallest model
         run: |
           cargo test --release -p batch-stt-archive -p batch-stt-whisper
           cargo test --release -p batch-stt-whisper -- --ignored --nocapture
+      - name: Test Vulkan, with a graphics card made of software
+        if: runner.os == 'Linux'
+        env:
+          GRAPHICS: "1"
+          GGML_VK_VISIBLE_DEVICES: "0" # whisper.cpp would not take this one by itself
+        run: timeout 900 cargo test --release -p batch-stt-whisper -- --ignored --nocapture
       - run: npx tauri build
       - name: See whether it starts
         run: |
           if [ "$RUNNER_OS" = Linux ]; then start="xvfb-run -a"; fi
           code=0
-          timeout 20 $start target/release/batch-stt || code=$?
+          timeout 20 $start $CARGO_TARGET_DIR/release/batch-stt || code=$?
           # Still running when the time was up.
           [ "$code" = 124 ]
-      - name: See that it needs no Visual C++ runtime
-        if: runner.os == 'Windows'
+      - name: See that it needs neither Vulkan nor a Visual C++ runtime
         run: |
-          "/c/Program Files/LLVM/bin/llvm-objdump" -p target/release/batch-stt.exe | grep 'DLL Name' | tee dlls.txt
-          test -s dlls.txt
-          ! grep -iE 'msvcp|vcruntime|vcomp' dlls.txt
+          if [ "$RUNNER_OS" = Linux ]; then
+            ldd "$CARGO_TARGET_DIR/release/batch-stt" > needs.txt
+          else
+            "/c/Program Files/LLVM/bin/llvm-objdump" -p "$CARGO_TARGET_DIR/release/batch-stt.exe" | grep 'DLL Name' > needs.txt
+          fi
+          test -s needs.txt
+          if grep -iE 'vulkan|msvcp|vcruntime|vcomp' needs.txt; then exit 1; fi
       - name: Put into the draft release
         if: github.ref_type == 'tag'
         env:
@@ -77,4 +101,4 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --title "BatchSTT ${TAG#v}" --notes ""
-          find target/release/bundle -type f \( -name '*-setup.exe' -o -name '*.deb' -o -name '*.rpm' \) -exec gh release upload "$TAG" --clobber {} +
+          find $CARGO_TARGET_DIR/release/bundle -type f \( -name '*-setup.exe' -o -name '*.deb' -o -name '*.rpm' \) -exec gh release upload "$TAG" --clobber {} +

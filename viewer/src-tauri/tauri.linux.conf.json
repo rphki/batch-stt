@@ -3,8 +3,8 @@
   "bundle": {
     "targets": ["deb", "rpm"],
     "linux": {
-      "deb": { "recommends": ["ffmpeg", "gstreamer1.0-plugins-good"] },
-      "rpm": { "recommends": ["ffmpeg-free", "gstreamer1-plugins-good"] }
+      "deb": { "recommends": ["ffmpeg", "gstreamer1.0-plugins-good", "libvulkan1"] },
+      "rpm": { "recommends": ["ffmpeg-free", "gstreamer1-plugins-good", "vulkan-loader"] }
     }
   }
 }

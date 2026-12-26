@@ -18,13 +18,13 @@ Die Texte danach mit KI zu bereinigen, kostet auch über eine API nicht mehr vie
 |---|---|---|
 | System | macOS 26.2 oder neuer | Windows 10/11 oder ein Linux mit WebKitGTK 4.1, etwa ab Ubuntu 22.04 |
 | Prozessor | Apple-Chip (M1 oder neuer), **kein Intel-Mac** | 64 Bit, Intel oder AMD, mit AVX2 (etwa ab 2013 bis 2015) |
-| Whisper läuft auf | der Grafikeinheit, mit MLX | dem Prozessor, mit whisper.cpp |
+| Whisper läuft auf | der Grafikeinheit, mit MLX | der Grafikkarte (Nvidia, AMD oder Intel, mit Vulkan) oder dem Prozessor, mit whisper.cpp |
 
 macOS 26.2 (Tahoe) ist im Dezember 2025 erschienen. Es ist ein kostenloses Update für jeden Mac mit Apple-Chip.
 
-**Tempo:** Ein M5 mit 24 GB schafft mit dem besten Modell rund das Zehnfache der Echtzeit, 10 Stunden Aufnahme also in etwa 1 Stunde. Unter Windows und Linux nutzt BatchSTT die Grafikkarte noch nicht und ist deutlich langsamer, mit dem besten Modell oft langsamer als das Anhören. Dort ist deshalb das kleine Modell voreingestellt.
+**Tempo:** Ein M5 mit 24 GB schafft mit dem besten Modell rund das Zehnfache der Echtzeit, 10 Stunden Aufnahme also in etwa 1 Stunde. Unter Windows und Linux hängt es von der Grafikkarte ab. Mit Vulkan 1.2 und aktuellem Treiber nutzt BatchSTT sie von selbst, sonst rechnet der Prozessor. Der ist deutlich langsamer, mit dem besten Modell oft langsamer als das Anhören. Voreingestellt ist dort deshalb das kleine Modell.
 
-**Probelauf:** Beim ersten Start schätzt BatchSTT grob ein, was der Computer schafft. Auf Wunsch lädt es das kleinste Whisper-Modell (rund 75 MB), wandelt eine Minute Testaufnahme um und sagt, wie lange 1 Stunde Aufnahme ungefähr dauert. Später geht das jederzeit unter „Computer testen“.
+**Probelauf:** Beim ersten Start schätzt BatchSTT grob ein, was der Computer schafft. Auf Wunsch lädt es das kleinste Whisper-Modell (rund 75 MB), wandelt eine Minute Testaufnahme um und sagt, wie lange 1 Stunde Aufnahme ungefähr dauert. Unter Windows und Linux misst es Grafikkarte und Prozessor und nimmt danach, was schneller ist. Bei Ärger mit dem Treiber lässt sich „Nur Prozessor“ einstellen. Später geht das jederzeit unter „Computer testen“.
 
 **Lokale KI für die Texte** ist auf dem M5 mit 24 GB brauchbar, aber nicht überragend. Auf Computern mit weniger Speicher oder ohne große Grafikkarte ist der API-Schlüssel eines Cloud-Dienstes meist die bessere Wahl.
 
@@ -57,7 +57,7 @@ Auf dem Mac braucht es Rust, Node und Xcode mit Metal Toolchain (`xcodebuild -do
     npx tauri build                  # DMG unter viewer/target/release/bundle/dmg/
     npx tauri dev                    # zum Entwickeln
 
-Unter Windows und Linux braucht es statt Xcode CMake, LLVM (libclang) und einen C++-Compiler, unter Linux dazu die [Pakete für Tauri](https://tauri.app/start/prerequisites/#linux). `scripts/setup.sh` entfällt, dafür muss `CMAKE=cmake` gesetzt sein. Wie es genau geht, steht in [release.yml](.github/workflows/release.yml): Ein Tag wie `v0.3.0` baut dort die Installer und legt sie in einen Release-Entwurf. Das DMG kommt von Hand dazu.
+Unter Windows und Linux braucht es statt Xcode CMake, LLVM (libclang), das [Vulkan SDK](https://vulkan.lunarg.com/sdk/home) und einen C++-Compiler, unter Linux dazu die [Pakete für Tauri](https://tauri.app/start/prerequisites/#linux). `scripts/setup.sh` entfällt, dafür muss `CMAKE=cmake` gesetzt sein. Wie es genau geht, steht in [release.yml](.github/workflows/release.yml): Ein Tag wie `v0.3.0` baut dort die Installer und legt sie in einen Release-Entwurf. Das DMG kommt von Hand dazu.
 
 Aus dem Hauptordner geht nach dem Einrichten auch `pnpm tauri dev` oder `npm run tauri dev`.
 

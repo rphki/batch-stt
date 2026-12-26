@@ -99,6 +99,16 @@ export interface Hardware {
   unified: boolean;
 }
 
+/** How many seconds of sound one second is enough for, with the smallest model. */
+export interface Speeds {
+  /** Of the processor; on a Mac of everything together. */
+  speed: number;
+  /** Of the graphics card. `null` if there is no choice, 0 if it did not work. */
+  graphics: number | null;
+  /** Its name. */
+  card: string | null;
+}
+
 export type Link = 'repo' | 'rphki' | 'customwebcode';
 
 export const loadLibrary = () => invoke<Overview>('load_library');
@@ -133,12 +143,13 @@ export const aiUndo = (id: string, key: string | null) => invoke<Detail>('ai_und
 export const saveMarkdown = (id: string) => invoke<string | null>('save_markdown', { id });
 
 export const convertModels = () => invoke<SpeechModel[]>('convert_models');
-export const convertStart = (ids: string[], model: string, language: string | null, again: boolean) =>
-  invoke<void>('convert_start', { ids, model, language, again });
+export const convertStart = (ids: string[], model: string, language: string | null, graphics: boolean, again: boolean) =>
+  invoke<void>('convert_start', { ids, model, language, graphics, again });
 export const convertStop = () => invoke<void>('convert_stop');
 export const hardware = () => invoke<Hardware>('hardware');
-/** Returns how many seconds of sound one second is enough for, with the smallest model. */
-export const trial = () => invoke<number>('trial');
+export const trial = () => invoke<Speeds>('trial');
+/** The last time the program crashed while the graphics card was working. */
+export const graphicsCrashed = () => invoke<boolean>('graphics_crashed');
 export const quit = () => invoke<void>('quit');
 
 export const version = () => invoke<string>('version');

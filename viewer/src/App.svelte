@@ -104,6 +104,12 @@
     void rescan();
     ai.load().catch(fail);
     convert.load().catch(fail);
+    api.graphicsCrashed().then((crashed) => {
+      if (!crashed) return;
+      prefs.graphics = 0;
+      keep();
+      error = t('graphicsCrashed');
+    }, fail);
     const listening = [
       convert.watch(converted, (message) => (error = message)),
       listen('about', () => (about = true)),

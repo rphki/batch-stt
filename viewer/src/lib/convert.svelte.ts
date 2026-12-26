@@ -2,7 +2,7 @@ import { listen } from '@tauri-apps/api/event';
 import * as api from './api';
 import type { Item, SpeechModel } from './api';
 import { t } from './i18n';
-import { prefs } from './prefs.svelte';
+import { prefs, useGraphics } from './prefs.svelte';
 
 export interface Entry {
   id: string;
@@ -14,6 +14,7 @@ export interface Entry {
 type Event =
   | { kind: 'download'; model: string; done: number }
   | { kind: 'begin' | 'skipped'; id: string }
+  | { kind: 'loaded'; graphics: string | null }
   | { kind: 'progress'; id: string; done: number; text: string }
   | { kind: 'done'; id: string; item: Item }
   | { kind: 'failed'; id: string; name: string; message: string }
@@ -43,6 +44,8 @@ class Convert {
   /** Of the current recording, from 0 to 1. */
   progress = $state(0);
   live = $state('');
+  /** The graphics card in use, `null` for the processor. Unknown before, and on Macs. */
+  graphics = $state<string | null>();
   /** From 0 to 1 while a model is being downloaded. */
   download = $state<number | null>(null);
 
@@ -86,6 +89,9 @@ class Convert {
           this.live = '';
           this.#set(e.id, { state: 'active' });
           break;
+        case 'loaded':
+          this.graphics = e.graphics;
+          break;
         case 'progress':
           this.progress = e.done;
           if (e.text) this.live = `${this.live} ${e.text}`.slice(-LIVE).trim();
@@ -125,8 +131,9 @@ class Convert {
     const kept = this.running ? before.filter((e) => !fresh.includes(e.id)) : [];
     this.queue = [...kept, ...fresh.map((id): Entry => ({ id, state: 'waiting' }))];
     this.running = true;
+    if (!kept.length) this.graphics = undefined;
     try {
-      await api.convertStart(fresh, this.model.id, prefs.language === 'auto' ? null : prefs.language, again);
+      await api.convertStart(fresh, this.model.id, prefs.language === 'auto' ? null : prefs.language, useGraphics(), again);
     } catch (e) {
       this.queue = before;
       this.running = kept.length > 0;
