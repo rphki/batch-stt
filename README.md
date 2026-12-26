@@ -24,7 +24,7 @@ macOS 26.2 (Tahoe) ist im Dezember 2025 erschienen. Es ist ein kostenloses Updat
 
 **Tempo:** Ein M5 mit 24 GB schafft mit dem besten Modell rund das Zehnfache der Echtzeit, 10 Stunden Aufnahme also in etwa 1 Stunde. Unter Windows und Linux nutzt BatchSTT die Grafikkarte noch nicht und ist deutlich langsamer, mit dem besten Modell oft langsamer als das Anhören. Dort ist deshalb das kleine Modell voreingestellt.
 
-**Probelauf:** Beim ersten Start schätzt BatchSTT grob ein, was der Computer schafft. Auf Wunsch lädt es das kleinste Whisper-Modell (rund 75 MB), wandelt eine Minute Testaufnahme um und sagt, wie lange 1 Stunde Aufnahme ungefähr dauert. Später geht das jederzeit unter „Was schafft mein Computer?“.
+**Probelauf:** Beim ersten Start schätzt BatchSTT grob ein, was der Computer schafft. Auf Wunsch lädt es das kleinste Whisper-Modell (rund 75 MB), wandelt eine Minute Testaufnahme um und sagt, wie lange 1 Stunde Aufnahme ungefähr dauert. Später geht das jederzeit unter „Computer testen“.
 
 **Lokale KI für die Texte** ist auf dem M5 mit 24 GB brauchbar, aber nicht überragend. Auf Computern mit weniger Speicher oder ohne große Grafikkarte ist der API-Schlüssel eines Cloud-Dienstes meist die bessere Wahl.
 

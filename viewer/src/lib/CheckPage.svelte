@@ -49,6 +49,7 @@
   function duration(m: SpeechModel): string {
     const n = minutes(m);
     if (n < 1) return t('checkUnderMinute');
+    if (n < 1.5) return t('checkOneMinute');
     if (n < 90) return t('checkMinutes', { n: formatNumber(n < 10 ? Math.round(n) : Math.round(n / 5) * 5) });
     return t('checkHours', { n: formatNumber(n < 600 ? Math.round(n / 30) / 2 : Math.round(n / 60)) });
   }
