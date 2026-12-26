@@ -5,7 +5,6 @@ name: Windows and Linux
 on:
   push:
     tags: ["v*"]
-    branches: ["claude/project-thread-y91a60"]
   workflow_dispatch:
 
 permissions:

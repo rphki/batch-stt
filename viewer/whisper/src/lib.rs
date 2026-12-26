@@ -8,8 +8,6 @@ pub mod hardware;
 #[cfg(all(target_os = "macos", target_arch = "aarch64", not(feature = "cpp")))]
 mod mlx;
 pub mod models;
-#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
-mod vulkan;
 
 use std::path::Path;
 

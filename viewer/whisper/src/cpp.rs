@@ -24,8 +24,6 @@ pub struct Cpp {
 /// The graphics card to use: its number for whisper.cpp and its name. One of its own is better
 /// than the one built into the processor.
 fn card() -> Option<(c_int, String)> {
-    #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
-    crate::vulkan::keep();
     // SAFETY: the devices exist until the program ends, and so do their descriptions.
     let all = unsafe {
         (0..sys::ggml_backend_dev_count()).map(|i| {

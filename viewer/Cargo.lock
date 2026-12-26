@@ -445,7 +445,7 @@ dependencies = [
  "anyhow",
  "batch-stt-archive",
  "batch-stt-mlx",
- "libloading 0.9.1",
+ "cc",
  "reqwest",
  "serde",
  "serde_json",

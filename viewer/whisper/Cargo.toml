@@ -5,6 +5,9 @@ edition = "2024"
 description = "Turns recordings into text: speech models and the engine of each platform"
 publish = false
 
+[build-dependencies]
+cc = "1"
+
 [dependencies]
 anyhow = "1"
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls"] }
@@ -24,7 +27,6 @@ batch-stt-mlx = { path = "../..", default-features = false }
 whisper-rs = { version = "0.16", features = ["raw-api"], optional = true }
 
 [target.'cfg(not(all(target_os = "macos", target_arch = "aarch64")))'.dependencies]
-libloading = "0.9"
 whisper-rs = { version = "0.16", features = ["raw-api", "vulkan"] }
 
 [dev-dependencies]
