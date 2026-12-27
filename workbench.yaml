@@ -10,3 +10,29 @@ projects:
     version:
       file: viewer/src-tauri/tauri.conf.json
       key: version
+
+# What a computer needs to work on this repository. The dashboard runs each `check`
+# and shows the `install` command for what is missing.
+needs:
+  - name: Rust
+    check: command -v rustup
+    install:
+      mac: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+      windows: winget install Rustlang.Rustup
+      linux: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+  - name: Metal Toolchain
+    why: BatchSTT
+    check: xcrun -f metal
+    install:
+      mac: xcodebuild -downloadComponent MetalToolchain
+  - name: BatchSTT packages
+    path: viewer
+    check: test -d node_modules
+    install: npm install
+
+# Files outside Git that the dashboard backs up. Only their names appear here.
+files:
+  - path: start-llama.sh
+    why: Start script
+  - path: samples
+    why: Samples
