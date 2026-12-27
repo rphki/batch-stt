@@ -1,0 +1,12 @@
+# How the maintainer's project dashboard shows this repository: IDE, start command, port, version.
+# The app does not use this file. Nothing secret belongs here.
+
+ide: rustrover
+projects:
+  - name: BatchSTT
+    page: desktop-apps
+    command: npm run tauri dev
+    port: 1450
+    version:
+      file: viewer/src-tauri/tauri.conf.json
+      key: version
