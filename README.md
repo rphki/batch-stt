@@ -108,6 +108,11 @@ file for your system:
 | Debian, Ubuntu and relatives (experimental) | `BatchSTT_<version>_amd64.deb` |
 | Fedora and relatives (experimental) | `BatchSTT-<version>-1.x86_64.rpm` |
 
+Each release also contains the installers under fixed names, so these links always download the
+latest version: [Mac](https://github.com/rphki/batch-stt/releases/latest/download/BatchSTT-mac.dmg),
+[Windows](https://github.com/rphki/batch-stt/releases/latest/download/BatchSTT-windows-setup.exe),
+[Linux](https://github.com/rphki/batch-stt/releases/latest/download/BatchSTT-linux.deb).
+
 The app is not signed with Apple or Microsoft, so the system shows a warning the first time you start it.
 
 **macOS**
@@ -209,7 +214,9 @@ version, [batch-stt-mlx](https://github.com/rphki/batch-stt-mlx). It expects tha
 ### Publishing a new version
 
 A tag such as `v0.4.0` builds the installers for Windows and Linux and puts them into a draft release. The DMG
-is built on a Mac and added by hand.
+is built on a Mac and added by hand, before the draft is published. Publishing starts a workflow that adds the
+installers once more under fixed names such as `BatchSTT-mac.dmg`. The websites link to these, so do not change
+them. Until it has finished, about a minute, these links lead nowhere.
 
 ### Technical notes
 
