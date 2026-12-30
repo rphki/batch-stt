@@ -16,7 +16,7 @@ The pushed tag starts the build, which ends in a draft release. Cloud sessions c
 gh api repos/rphki/batch-stt/git/refs -f ref=refs/tags/vX.Y.Z -f sha=<full SHA on main>
 ```
 
-When the draft is no longer called INCOMPLETE, write the release notes and give the maintainer its link.
+When the draft is no longer called INCOMPLETE, give the maintainer its link and the release notes to paste. Cloud sessions cannot edit releases.
 
 Never offer a prefilled `releases/new` link: it publishes an empty release at once, and the download links of the websites (`releases/latest/download/…`) then lead nowhere.
 
