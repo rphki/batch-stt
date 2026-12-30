@@ -1,20 +1,70 @@
 name: Release
 
-# Builds the installers for Mac, Windows and Linux when a version tag is pushed and puts them into a
-# draft release. Started by hand, it only builds. The draft is called INCOMPLETE until everything is in it.
+# Builds the installers for Mac, Windows and Linux when a new version is merged into main and puts them into
+# a draft release. The draft is called INCOMPLETE until everything is in it. Publishing it is up to the
+# maintainer and creates the tag. Started by hand, it only builds, unless `draft` is ticked.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: [viewer/src-tauri/tauri.conf.json]
   workflow_dispatch:
+    inputs:
+      draft:
+        description: Prepare a draft release
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
+  # Decides whether this run prepares a release. A merge only does if it changed the version.
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.version.outputs.run }}
+      draft: ${{ steps.version.outputs.draft }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # for the previous version and the tags
+      - id: version
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          DRAFT: ${{ inputs.draft }}
+        run: |
+          file=viewer/src-tauri/tauri.conf.json
+          version=$(jq -r .version "$file")
+          if [ "$EVENT" = push ]; then
+            run=false
+            if [ "$(git show "$BEFORE:$file" | jq -r .version)" != "$version" ]; then run=true; fi
+            draft=$run
+          else
+            run=true
+            draft=$DRAFT
+          fi
+          if [ "$draft" = true ]; then
+            # Fail now rather than after all builds.
+            if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+              echo "v$version is already released" >&2
+              exit 1
+            fi
+            if [ "$(head -1 RELEASE_NOTES.md)" != "# BatchSTT $version" ]; then
+              echo "RELEASE_NOTES.md does not start with \"# BatchSTT $version\"" >&2
+              exit 1
+            fi
+          fi
+          { echo "run=$run"; echo "draft=$draft"; echo "tag=v$version"; } | tee -a "$GITHUB_OUTPUT"
+
   # First and alone, because the builds would otherwise each create a draft.
   draft:
     name: Draft release
-    if: github.ref_type == 'tag'
+    needs: version
+    if: needs.version.outputs.draft == 'true'
     runs-on: ubuntu-latest
     permissions:
       # Create the release.
@@ -22,14 +72,24 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: ${{ github.ref_name }}
+      TAG: ${{ needs.version.outputs.tag }}
     steps:
-      - run: gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --title "INCOMPLETE BatchSTT ${TAG#v}" --notes ""
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          # A draft left by an earlier run is replaced, a published release never.
+          case "$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null || true)" in
+            true) gh release delete "$TAG" --yes ;;
+            false) echo "$TAG is already published" >&2; exit 1 ;;
+          esac
+          tail -n +2 RELEASE_NOTES.md > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "INCOMPLETE BatchSTT ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md"
 
   mac:
     name: Mac
-    needs: draft
-    if: ${{ !cancelled() && needs.draft.result != 'failure' }}
+    needs: [version, draft]
+    if: ${{ !cancelled() && needs.version.outputs.run == 'true' && contains(fromJSON('["success", "skipped"]'), needs.draft.result) }}
     # BatchSTT needs macOS 26.2 and the kernels of its SDK.
     runs-on: macos-26
     permissions:
@@ -67,15 +127,15 @@ jobs:
           path: viewer/target/release/bundle/dmg/*.dmg
           if-no-files-found: error
       - name: Put into the draft release
-        if: github.ref_type == 'tag'
+        if: needs.version.outputs.draft == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: gh release upload "$TAG" --clobber viewer/target/release/bundle/dmg/*.dmg
 
   build:
-    needs: draft
-    if: ${{ !cancelled() && needs.draft.result != 'failure' }}
+    needs: [version, draft]
+    if: ${{ !cancelled() && needs.version.outputs.run == 'true' && contains(fromJSON('["success", "skipped"]'), needs.draft.result) }}
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     permissions:
@@ -171,10 +231,10 @@ jobs:
           test -s needs.txt
           if grep -iE 'vulkan|msvcp|vcruntime|vcomp' needs.txt; then exit 1; fi
       - name: Put into the draft release
-        if: github.ref_type == 'tag'
+        if: needs.version.outputs.draft == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
           find $CARGO_TARGET_DIR/release/bundle -type f \( -name '*-setup.exe' -o -name '*.deb' -o -name '*.rpm' \) -exec gh release upload "$TAG" --clobber {} +
 
@@ -182,8 +242,8 @@ jobs:
   # release. If a build is missing, this does not run, and the draft stays INCOMPLETE.
   complete:
     name: Complete the draft
-    needs: [mac, build]
-    if: github.ref_type == 'tag'
+    needs: [version, mac, build]
+    if: needs.version.outputs.draft == 'true'
     runs-on: ubuntu-latest
     permissions:
       # Upload to the release and rename it.
@@ -191,7 +251,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: ${{ github.ref_name }}
+      TAG: ${{ needs.version.outputs.tag }}
     steps:
       - run: |
           version="${TAG#v}"
@@ -199,4 +259,5 @@ jobs:
           gh release download "$TAG" --output BatchSTT-windows-setup.exe --pattern "BatchSTT_${version}_x64-setup.exe"
           gh release download "$TAG" --output BatchSTT-linux.deb --pattern "BatchSTT_${version}_amd64.deb"
           gh release upload "$TAG" --clobber BatchSTT-mac.dmg BatchSTT-windows-setup.exe BatchSTT-linux.deb
-          gh release edit "$TAG" --tag "$TAG" --title "BatchSTT $version"
+          url=$(gh release edit "$TAG" --tag "$TAG" --title "BatchSTT $version")
+          echo "Check and publish the draft: $url" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -204,9 +204,10 @@ version, [batch-stt-mlx](https://github.com/rphki/batch-stt-mlx). It expects tha
 
 ### Publishing a new version
 
-A tag such as `v0.4.0` builds the installers for Mac, Windows and Linux and puts them into a draft release. When
-all are there, it adds them once more under fixed names such as `BatchSTT-mac.dmg`. The websites link to these, so
-do not change them. **Never publish a draft called INCOMPLETE**, because these links would then lead nowhere. If a
+Raise the version, describe it in [RELEASE_NOTES.md](RELEASE_NOTES.md) and merge both into `main`. A changed version
+in `viewer/src-tauri/tauri.conf.json` builds the installers for Mac, Windows and Linux and puts them into a draft
+release. When all are there, it adds them once more under fixed names such as `BatchSTT-mac.dmg`. The websites
+link to these, so do not change them. Publishing the draft creates the tag. **Never publish a draft called INCOMPLETE**, because these links would then lead nowhere. If a
 build failed, start the failed jobs again under *Actions → Release*.
 
 The Mac version is signed and notarized if the repository has the Apple credentials as secrets, listed in

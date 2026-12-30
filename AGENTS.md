@@ -8,15 +8,10 @@ What the app does and how to build it is in [README.md](README.md).
 
 ## Releases
 
-When the maintainer asks for a release, follow [Publishing a new version](README.md#publishing-a-new-version). The version is in `viewer/package.json`, `viewer/package-lock.json`, `viewer/src-tauri/tauri.conf.json`, the four `Cargo.toml` files of the app (`ai`, `core`, `src-tauri`, `whisper`) and `viewer/Cargo.lock`.
+When the maintainer asks for a release, follow [Publishing a new version](README.md#publishing-a-new-version). The maintainer only has to click twice, so always give the links:
 
-The pushed tag starts the build, which ends in a draft release. Cloud sessions cannot push tags. After the version change is merged, give the maintainer this command with the values filled in. It works in any folder:
-
-```bash
-gh api repos/rphki/batch-stt/git/refs -f ref=refs/tags/vX.Y.Z -f sha=<full SHA on main>
-```
-
-When the draft is no longer called INCOMPLETE, give the maintainer its link and the release notes to paste. Cloud sessions cannot edit releases.
+1. Prepare the new version as a pull request and send its link. The version is in `viewer/package.json`, `viewer/package-lock.json`, `viewer/src-tauri/tauri.conf.json`, the four `Cargo.toml` files of the app (`ai`, `core`, `src-tauri`, `whisper`) and `viewer/Cargo.lock`. Write `RELEASE_NOTES.md` anew, its first line is `# BatchSTT <version>`. Merging the pull request starts the build by itself.
+2. When the draft is no longer called INCOMPLETE, send its link. The maintainer checks it and clicks *Publish release*, which creates the tag. Never push a tag yourself.
 
 Never offer a prefilled `releases/new` link: it publishes an empty release at once, and the download links of the websites (`releases/latest/download/…`) then lead nowhere.
 
