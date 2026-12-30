@@ -15,7 +15,7 @@ listen back, correct the text and turn it into something you can use, all in one
 BatchSTT is **built for the Mac first**, because Whisper is fast on Apple chips. The versions for Windows and
 Linux are **experimental**: try them out, your mileage may vary.
 
-> **Status:** early stage (`0.x`). The builds are not signed or notarized, see
+> **Status:** early stage (`0.x`). The Windows version is not signed yet, see
 > [Download and installation](#download-and-installation). The app is available in English and German.
 
 ## Features
@@ -113,19 +113,10 @@ latest version: [Mac](https://github.com/rphki/batch-stt/releases/latest/downloa
 [Windows](https://github.com/rphki/batch-stt/releases/latest/download/BatchSTT-windows-setup.exe),
 [Linux](https://github.com/rphki/batch-stt/releases/latest/download/BatchSTT-linux.deb).
 
-The app is not signed with Apple or Microsoft, so the system shows a warning the first time you start it.
-
 **macOS**
 
-1. Open the `.dmg` and drag BatchSTT into the *Applications* folder.
-2. Start BatchSTT once and close the warning.
-3. Open *System Settings → Privacy & Security*, scroll down and click *Open Anyway* next to BatchSTT.
-
-If macOS says the app is damaged, remove the quarantine flag in Terminal:
-
-```bash
-xattr -dr com.apple.quarantine /Applications/BatchSTT.app
-```
+Open the `.dmg` and drag BatchSTT into the *Applications* folder. The app is signed and notarized by Apple.
+On the first start, macOS only asks whether you want to open an app from the internet.
 
 **Windows**
 
