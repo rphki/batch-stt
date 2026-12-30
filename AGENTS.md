@@ -6,6 +6,20 @@ What the app does and how to build it is in [README.md](README.md).
 
 **English in the repository:** everything that lands in the repository is written in English: README, ARCHITECTURE, SPEC, `STATUS.md`, change specs, instructions for agents, comments, commit messages and pull requests. This holds even if the conversation with the maintainer is in German. Only texts for users of the product are in the languages of the product.
 
+## Releases
+
+When the maintainer asks for a release, follow [Publishing a new version](README.md#publishing-a-new-version). The version is in `viewer/package.json`, `viewer/package-lock.json`, `viewer/src-tauri/tauri.conf.json`, the four `Cargo.toml` files of the app (`ai`, `core`, `src-tauri`, `whisper`) and `viewer/Cargo.lock`.
+
+The pushed tag starts the build, which ends in a draft release. Cloud sessions cannot push tags. After the version change is merged, give the maintainer this command with the values filled in. It works in any folder:
+
+```bash
+gh api repos/rphki/batch-stt/git/refs -f ref=refs/tags/vX.Y.Z -f sha=<full SHA on main>
+```
+
+When the draft is no longer called INCOMPLETE, write the release notes and give the maintainer its link.
+
+Never offer a prefilled `releases/new` link: it publishes an empty release at once, and the download links of the websites (`releases/latest/download/…`) then lead nowhere.
+
 ## Project status in `STATUS.md`
 
 A repository can have a `STATUS.md` in its root. The maintainer's project dashboard shows its front matter. The file is optional: if it is missing, nothing is missing, so do not create an empty one.
