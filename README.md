@@ -90,8 +90,9 @@ macOS 26.2 (Tahoe) came out in December 2025 and is a free update for every Mac 
 **Try it on your computer:** on the first start, BatchSTT offers a short trial. It downloads the smallest
 Whisper model (about 75 MB), transcribes one minute of a test recording and estimates how long 1 hour of
 recording takes. On Windows and Linux it measures both the graphics card and the processor and uses the faster
-one. You can repeat the trial under *Test this computer*. If the graphics driver causes trouble, choose
-*Processor only* there.
+one. The trial model is only for measuring: the model you choose for your recordings is a different one and is
+downloaded once, for the first transcription. You can repeat the trial under *Test this computer*. If the
+graphics driver causes trouble, choose *Processor only* there.
 
 **Local AI for the texts** is usable on an M5 with 24 GB, but not outstanding. On computers with less memory
 or without a large graphics card, a cloud service usually gives better results.
