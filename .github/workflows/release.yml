@@ -1,7 +1,7 @@
 name: Release
 
 # Builds the installers for Mac, Windows and Linux when a version tag is pushed and puts them into a
-# draft release. Started by hand, it only builds.
+# draft release. Started by hand, it only builds. The draft is called INCOMPLETE until everything is in it.
 on:
   push:
     tags: ["v*"]
@@ -24,7 +24,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: ${{ github.ref_name }}
     steps:
-      - run: gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --title "BatchSTT ${TAG#v}" --notes ""
+      - run: gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --title "INCOMPLETE BatchSTT ${TAG#v}" --notes ""
 
   mac:
     name: Mac
@@ -177,3 +177,26 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           find $CARGO_TARGET_DIR/release/bundle -type f \( -name '*-setup.exe' -o -name '*.deb' -o -name '*.rpm' \) -exec gh release upload "$TAG" --clobber {} +
+
+  # The websites link to releases/latest/download/<name>, which needs names that stay the same in every
+  # release. If a build is missing, this does not run, and the draft stays INCOMPLETE.
+  complete:
+    name: Complete the draft
+    needs: [mac, build]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      # Upload to the release and rename it.
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - run: |
+          version="${TAG#v}"
+          gh release download "$TAG" --output BatchSTT-mac.dmg --pattern "BatchSTT_${version}_aarch64.dmg"
+          gh release download "$TAG" --output BatchSTT-windows-setup.exe --pattern "BatchSTT_${version}_x64-setup.exe"
+          gh release download "$TAG" --output BatchSTT-linux.deb --pattern "BatchSTT_${version}_amd64.deb"
+          gh release upload "$TAG" --clobber BatchSTT-mac.dmg BatchSTT-windows-setup.exe BatchSTT-linux.deb
+          gh release edit "$TAG" --tag "$TAG" --title "BatchSTT $version"

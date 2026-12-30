@@ -213,12 +213,14 @@ version, [batch-stt-mlx](https://github.com/rphki/batch-stt-mlx). It expects tha
 
 ### Publishing a new version
 
-A tag such as `v0.4.0` builds the installers for Mac, Windows and Linux and puts them into a draft release. The
-Mac version is signed and notarized if the repository has the Apple credentials as secrets, listed in
+A tag such as `v0.4.0` builds the installers for Mac, Windows and Linux and puts them into a draft release. When
+all are there, it adds them once more under fixed names such as `BatchSTT-mac.dmg`. The websites link to these, so
+do not change them. **Never publish a draft called INCOMPLETE**, because these links would then lead nowhere. If a
+build failed, start the failed jobs again under *Actions → Release*.
+
+The Mac version is signed and notarized if the repository has the Apple credentials as secrets, listed in
 [sign-macos.sh](scripts/sign-macos.sh). Without them it is only signed ad hoc. The Windows version is signed in the
-same way, see [sign-windows.sh](scripts/sign-windows.sh). Without the credentials it is not signed. Publishing starts a workflow that adds the
-installers once more under fixed names such as `BatchSTT-mac.dmg`. The websites link to these, so do not change
-them. Until it has finished, about a minute, these links lead nowhere.
+same way, see [sign-windows.sh](scripts/sign-windows.sh). Without the credentials it is not signed.
 
 ### Technical notes
 
