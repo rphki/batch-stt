@@ -210,6 +210,10 @@ release. When all are there, it adds them once more under fixed names such as `B
 link to these, so do not change them. Publishing the draft creates the tag. **Never publish a draft called INCOMPLETE**, because these links would then lead nowhere. If a
 build failed, start the failed jobs again under *Actions → Release*.
 
+The release first checks the dependencies for known vulnerabilities and unapproved licenses ([deny.toml](viewer/deny.toml))
+and stops if it finds any. It also runs the CodeQL scan, which does not stop it. Look under *Security → Code
+scanning* before you publish.
+
 The Mac version is signed and notarized if the repository has the Apple credentials as secrets, listed in
 [sign-macos.sh](scripts/sign-macos.sh). Without them it is only signed ad hoc. The Windows version is signed in the
 same way, see [sign-windows.sh](scripts/sign-windows.sh). Without the credentials it is not signed.

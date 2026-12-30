@@ -1,13 +1,14 @@
 name: CodeQL
 
-# Security scan of the source code. Weekly and on demand, not on pushes or pull
-# requests: the Rust analysis takes several minutes. A finding does not fail the
+# Security scan of the source code. Weekly, on demand and before every release
+# (called by release.yml), not on pushes or pull requests: the Rust analysis takes several minutes. A finding does not fail the
 # run; findings are listed on GitHub under Security > Code scanning.
 on:
   # Mondays, 06:30 UTC.
   schedule:
     - cron: "30 6 * * 1"
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read

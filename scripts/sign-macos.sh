@@ -58,7 +58,14 @@ images=("$folder"/*.dmg)
 (( ${#images[@]} == 1 )) || { echo "::error::Expected one DMG in $folder, found ${#images[@]}"; exit 1; }
 codesign --verify --verbose=2 "${images[0]}"
 mkdir "$mount"
-hdiutil attach "${images[0]}" -nobrowse -readonly -quiet -mountpoint "$mount"
+# A DMG with a license asks for consent, and without an answer hdiutil gives up. No pipe from `yes`:
+# pipefail would take its end for a failure.
+if ! PAGER=cat hdiutil attach "${images[0]}" -nobrowse -readonly -mountpoint "$mount" \
+  < <(yes 2> /dev/null) > "$private/attach.log" 2>&1; then
+  tail -n 5 "$private/attach.log"
+  echo "::error::Could not open ${images[0]}"
+  exit 1
+fi
 apps=("$mount"/*.app)
 (( ${#apps[@]} == 1 )) || { echo "::error::Expected one app in the DMG, found ${#apps[@]}"; exit 1; }
 codesign --verify --deep --strict --verbose=2 "${apps[0]}"

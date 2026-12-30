@@ -1,0 +1,44 @@
+# Configuration for cargo-deny: https://embarkstudios.github.io/cargo-deny/
+# Run locally with `cargo deny check`. The Dependency Checks workflow runs the same check.
+
+[graph]
+all-features = true
+
+# Known vulnerabilities and yanked crates (RustSec database).
+[advisories]
+yanked = "deny"
+# zvariant, zbus_names, zvariant_derive: unmaintained because they were merged into zbus 6, without a
+# known vulnerability. tauri-plugin-opener and tauri-plugin-single-instance still use zbus 5 for
+# D-Bus on Linux. Remove these when they update.
+ignore = [
+    { id = "RUSTSEC-2026-0370", reason = "merged into zbus 6, no vulnerability; via Tauri plugins on Linux" },
+    { id = "RUSTSEC-2026-0371", reason = "merged into zbus 6, no vulnerability; via Tauri plugins on Linux" },
+    { id = "RUSTSEC-2026-0372", reason = "merged into zbus 6, no vulnerability; via Tauri plugins on Linux" },
+]
+
+# Only permissive licenses compatible with Apache-2.0.
+[licenses]
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+    # File-level copyleft that only applies to changes in these crates' own files
+    # (dependencies of Tauri). We use them unmodified.
+    "MPL-2.0",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# Path dependencies inside the workspace have no version requirement.
+allow-wildcard-paths = true
+
+# Crates may only come from crates.io.
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
