@@ -60,10 +60,27 @@ jobs:
           fi
           { echo "run=$run"; echo "draft=$draft"; echo "tag=v$version"; } | tee -a "$GITHUB_OUTPUT"
 
+  dependencies:
+    name: Dependencies
+    needs: version
+    if: needs.version.outputs.run == 'true'
+    uses: ./.github/workflows/dependencies.yml
+
+  # Runs in parallel and has to finish before the draft is complete. It does not fail on findings: check them
+  # before publishing.
+  codeql:
+    name: CodeQL
+    needs: version
+    if: needs.version.outputs.run == 'true'
+    uses: ./.github/workflows/codeql.yml
+    permissions:
+      contents: read
+      security-events: write
+
   # First and alone, because the builds would otherwise each create a draft.
   draft:
     name: Draft release
-    needs: version
+    needs: [version, dependencies]
     if: needs.version.outputs.draft == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -88,8 +105,10 @@ jobs:
 
   mac:
     name: Mac
-    needs: [version, draft]
-    if: ${{ !cancelled() && needs.version.outputs.run == 'true' && contains(fromJSON('["success", "skipped"]'), needs.draft.result) }}
+    needs: [version, dependencies, draft]
+    if: >-
+      !cancelled() && needs.dependencies.result == 'success' &&
+      contains(fromJSON('["success", "skipped"]'), needs.draft.result)
     # BatchSTT needs macOS 26.2 and the kernels of its SDK.
     runs-on: macos-26
     permissions:
@@ -134,8 +153,10 @@ jobs:
         run: gh release upload "$TAG" --clobber viewer/target/release/bundle/dmg/*.dmg
 
   build:
-    needs: [version, draft]
-    if: ${{ !cancelled() && needs.version.outputs.run == 'true' && contains(fromJSON('["success", "skipped"]'), needs.draft.result) }}
+    needs: [version, dependencies, draft]
+    if: >-
+      !cancelled() && needs.dependencies.result == 'success' &&
+      contains(fromJSON('["success", "skipped"]'), needs.draft.result)
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     permissions:
@@ -242,7 +263,7 @@ jobs:
   # release. If a build is missing, this does not run, and the draft stays INCOMPLETE.
   complete:
     name: Complete the draft
-    needs: [version, mac, build]
+    needs: [version, codeql, mac, build]
     if: needs.version.outputs.draft == 'true'
     runs-on: ubuntu-latest
     permissions:
