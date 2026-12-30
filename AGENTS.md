@@ -6,6 +6,15 @@ What the app does and how to build it is in [README.md](README.md).
 
 **English in the repository:** everything that lands in the repository is written in English: README, ARCHITECTURE, SPEC, `STATUS.md`, change specs, instructions for agents, comments, commit messages and pull requests. This holds even if the conversation with the maintainer is in German. Only texts for users of the product are in the languages of the product.
 
+## Releases
+
+When the maintainer asks for a release, follow [Publishing a new version](README.md#publishing-a-new-version). The maintainer only has to click twice, so always give the links:
+
+1. Prepare the new version as a pull request and send its link. The version is in `viewer/package.json`, `viewer/package-lock.json`, `viewer/src-tauri/tauri.conf.json`, the four `Cargo.toml` files of the app (`ai`, `core`, `src-tauri`, `whisper`) and `viewer/Cargo.lock`. Write `RELEASE_NOTES.md` anew, its first line is `# BatchSTT <version>`. Merging the pull request starts the build by itself.
+2. When the draft is no longer called INCOMPLETE, send its link. The maintainer checks it and clicks *Publish release*, which creates the tag. Never push a tag yourself.
+
+Never offer a prefilled `releases/new` link: it publishes an empty release at once, and the download links of the websites (`releases/latest/download/…`) then lead nowhere.
+
 ## Project status in `STATUS.md`
 
 A repository can have a `STATUS.md` in its root. The maintainer's project dashboard shows its front matter. The file is optional: if it is missing, nothing is missing, so do not create an empty one.
