@@ -1,0 +1,2 @@
+# Bash on Windows cannot read scripts with other line endings.
+*.sh text eol=lf
