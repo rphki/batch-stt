@@ -1,7 +1,7 @@
-name: Windows and Linux
+name: Release
 
-# Builds the installers for Windows and Linux when a version tag is pushed and puts them into a
-# draft release. The Mac version is built by hand, see README.md.
+# Builds the installers for Mac, Windows and Linux when a version tag is pushed and puts them into a
+# draft release. Started by hand, it only builds.
 on:
   push:
     tags: ["v*"]
@@ -11,11 +11,75 @@ permissions:
   contents: read
 
 jobs:
+  # First and alone, because the builds would otherwise each create a draft.
+  draft:
+    name: Draft release
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      # Create the release.
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - run: gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --title "BatchSTT ${TAG#v}" --notes ""
+
+  mac:
+    name: Mac
+    needs: draft
+    if: ${{ !cancelled() && needs.draft.result != 'failure' }}
+    # BatchSTT needs macOS 26.2 and the kernels of its SDK.
+    runs-on: macos-26
+    permissions:
+      # Upload to the release.
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+      - run: scripts/setup.sh
+      - run: rustup update stable && rustup default stable
+      - run: npm ci
+        working-directory: viewer
+      # Only this step sees the Apple credentials.
+      - name: Build, sign and notarize
+        working-directory: viewer
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
+        run: ../scripts/sign-macos.sh target/release/bundle/dmg npx tauri build
+      - name: See whether it starts
+        working-directory: viewer
+        run: |
+          target/release/bundle/macos/BatchSTT.app/Contents/MacOS/batch-stt &
+          sleep 20
+          # Fails if the program has ended.
+          kill $!
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac
+          path: viewer/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+      - name: Put into the draft release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" --clobber viewer/target/release/bundle/dmg/*.dmg
+
   build:
+    needs: draft
+    if: ${{ !cancelled() && needs.draft.result != 'failure' }}
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     permissions:
-      # Create the release and upload to it.
+      # Upload to the release.
       contents: write
     strategy:
       fail-fast: false
@@ -99,5 +163,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --title "BatchSTT ${TAG#v}" --notes ""
           find $CARGO_TARGET_DIR/release/bundle -type f \( -name '*-setup.exe' -o -name '*.deb' -o -name '*.rpm' \) -exec gh release upload "$TAG" --clobber {} +
