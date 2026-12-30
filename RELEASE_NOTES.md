@@ -3,7 +3,7 @@
 ## What's new
 
 - **The Mac version is signed and notarized by Apple.** It starts without a detour through the system settings.
-- **Security updates** for a component that the Linux version uses to talk to the desktop (`zbus`, `zvariant`).
+- **Security updates on Linux** for components that talk to the desktop (`zbus` 5, `zvariant` 5). An older version of them, which stores the keys of AI services, still has known weaknesses: they can disturb this function, but there is no fix for it yet.
 
 Nothing changes in how BatchSTT converts recordings. Your recordings, texts, corrections and settings stay as they are.
 
