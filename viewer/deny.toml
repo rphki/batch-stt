@@ -7,12 +7,7 @@ all-features = true
 # Known vulnerabilities and yanked crates (RustSec database).
 [advisories]
 yanked = "deny"
-# zvariant, zbus_names, zvariant_derive: unmaintained because they were merged into zbus 6, without a
-# known vulnerability. Tauri plugins still use zbus 5 for D-Bus on Linux. Remove these when they update.
 ignore = [
-    { id = "RUSTSEC-2026-0370", reason = "merged into zbus 6, no vulnerability; via Tauri plugins on Linux" },
-    { id = "RUSTSEC-2026-0371", reason = "merged into zbus 6, no vulnerability; via Tauri plugins on Linux" },
-    { id = "RUSTSEC-2026-0372", reason = "merged into zbus 6, no vulnerability; via Tauri plugins on Linux" },
     # keyring 3 needs zbus 4, which gets no fix. It stores the keys of AI services on Linux. The
     # vulnerabilities are denial of service by programs that may send messages on the same bus.
     # zbus 5, also in use, is fixed. Remove these when keyring no longer needs zbus 4.
