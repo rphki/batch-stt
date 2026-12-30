@@ -12,7 +12,7 @@ Nothing changes in how BatchSTT converts recordings. Your recordings, texts, cor
 | System | File | Needs |
 |---|---|---|
 | Mac | `BatchSTT-mac.dmg` | Apple chip (M1 or later) and **macOS 26.2 or later** |
-| Windows (experimental) | `BatchSTT-windows-setup.exe` | Windows 10 or 11, 64-bit Intel or AMD processor with AVX2 |
+| Windows | `BatchSTT-windows-setup.exe` | Windows 10 or 11, 64-bit Intel or AMD processor with AVX2 |
 | Debian, Ubuntu (experimental) | `BatchSTT-linux.deb` | as above, WebKitGTK 4.1 (Ubuntu 22.04 or later) |
 | Fedora (experimental) | `….rpm` | as above, WebKitGTK 4.1 |
 
@@ -22,7 +22,7 @@ The files with the version in their name are the same installers. Intel Macs are
 
 - **The graphics card support has not been tried on a real graphics card yet,** only with one simulated in software. If it causes trouble, choose *Processor only*.
 - M4A, MP4 and AAC are read by Windows itself, or on Linux by the `ffmpeg` you have installed. Whether AMR works depends on the system.
-- Tested only by automatic builds so far, not by hand on a real computer.
+- The Linux version has only been tested by automatic builds so far, not by hand on a real computer.
 
 ## First start
 

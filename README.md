@@ -12,8 +12,8 @@ listen back, correct the text and turn it into something you can use, all in one
 
 ![A dictation split into segments, with the list of recordings and the player](docs/images/review.webp)
 
-BatchSTT is **built for the Mac first**, because Whisper is fast on Apple chips. The versions for Windows and
-Linux are **experimental**: try them out, your mileage may vary.
+BatchSTT is **built for the Mac first**, because Whisper is fast on Apple chips. It also runs on
+Windows. The version for Linux is **experimental**: try it out, your mileage may vary.
 
 > **Status:** early stage (`0.x`). The Windows version is not signed yet, see
 > [Download and installation](#download-and-installation). The app is available in English and German.
@@ -71,9 +71,9 @@ AI is optional. Transcribing, playing and correcting work without it.
 
 ## System requirements
 
-| | Mac | Windows and Linux (experimental) |
+| | Mac | Windows and Linux |
 | --- | --- | --- |
-| System | **macOS 26.2** or later | Windows 10/11, or a Linux with WebKitGTK 4.1 (Ubuntu 22.04 or later) |
+| System | **macOS 26.2** or later | Windows 10/11, or (experimental) a Linux with WebKitGTK 4.1 (Ubuntu 22.04 or later) |
 | Processor | Apple chip (M1 or later), **no Intel Macs** | 64-bit Intel or AMD with AVX2 (since about 2013 to 2015) |
 | Whisper runs on | the GPU, with [MLX](https://github.com/ml-explore/mlx) | the graphics card (Nvidia, AMD or Intel, with Vulkan 1.2) or the processor, with [whisper.cpp](https://github.com/ggml-org/whisper.cpp) |
 
@@ -105,7 +105,7 @@ file for your system:
 | System | File |
 | --- | --- |
 | macOS (Apple chip) | `BatchSTT_<version>_aarch64.dmg` |
-| Windows (experimental) | `BatchSTT_<version>_x64-setup.exe` |
+| Windows | `BatchSTT_<version>_x64-setup.exe` |
 | Debian, Ubuntu and relatives (experimental) | `BatchSTT_<version>_amd64.deb` |
 | Fedora and relatives (experimental) | `BatchSTT-<version>-1.x86_64.rpm` |
 
