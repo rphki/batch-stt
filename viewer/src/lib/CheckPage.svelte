@@ -4,7 +4,7 @@
   import * as api from './api';
   import type { Hardware, SpeechModel } from './api';
   import { convert, explain } from './convert.svelte';
-  import { formatNumber, t } from './i18n';
+  import { formatNumber, formatSize, t } from './i18n';
   import { keep, prefs, useGraphics } from './prefs.svelte';
 
   interface Props {
@@ -127,12 +127,13 @@
         <ul>
           {#each convert.models as m (m.id)}
             <li>
-              <span class="name">{t(`model_${m.id}`)}{#if m === tip}<small>{t('checkTip')}</small>{/if}</span>
+              <span class="name">{t(`model_${m.id}`)}{#if m === tip}<small>{t('checkTip')}</small>{/if}<span class="size">{formatSize(m.size)}, {t(m.here ? 'checkHere' : 'convertMissing')}</span></span>
               <b>{duration(m)}</b>
               <button class="button small" aria-pressed={convert.model === m} onclick={() => use(m)}>{t(convert.model === m ? 'checkUsed' : 'checkUse')}</button>
             </li>
           {/each}
         </ul>
+        {#if convert.model && !convert.model.here}<p>{t('checkLater', { size: formatSize(convert.model.size) })}</p>{/if}
         {#if tip && minutes(tip) > 60}<p>{t('checkSlow')}</p>{/if}
         <p class="mute">{t('checkRough')} {measured}</p>
         {#if prefs.graphics}
@@ -178,8 +179,9 @@
   .bar { width: 100%; height: 6px; border-radius: 3px; background: var(--selected); overflow: hidden; }
   .bar div { height: 6px; background: var(--accent); }
   ul { width: 100%; margin: 0; padding: 0; list-style: none; }
-  li { display: flex; align-items: center; gap: 14px; min-height: 46px; border-top: 1px solid var(--line); }
+  li { display: flex; align-items: center; gap: 14px; min-height: 58px; border-top: 1px solid var(--line); }
   .name { flex: 1; }
+  .size { display: block; color: var(--mute); font-size: 12px; }
   li b { font-variant-numeric: tabular-nums; }
   li .button { min-width: 104px; }
   label { display: flex; align-items: center; gap: 10px; }
