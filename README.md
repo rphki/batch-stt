@@ -215,7 +215,8 @@ version, [batch-stt-mlx](https://github.com/rphki/batch-stt-mlx). It expects tha
 
 A tag such as `v0.4.0` builds the installers for Mac, Windows and Linux and puts them into a draft release. The
 Mac version is signed and notarized if the repository has the Apple credentials as secrets, listed in
-[sign-macos.sh](scripts/sign-macos.sh). Without them it is only signed ad hoc. Publishing starts a workflow that adds the
+[sign-macos.sh](scripts/sign-macos.sh). Without them it is only signed ad hoc. The Windows version is signed in the
+same way, see [sign-windows.sh](scripts/sign-windows.sh). Without the credentials it is not signed. Publishing starts a workflow that adds the
 installers once more under fixed names such as `BatchSTT-mac.dmg`. The websites link to these, so do not change
 them. Until it has finished, about a minute, these links lead nowhere.
 

@@ -140,7 +140,20 @@ jobs:
           GRAPHICS: "1"
           GGML_VK_VISIBLE_DEVICES: "0" # whisper.cpp would not take this one by itself
         run: timeout 900 cargo test --release -p batch-stt-whisper -- --ignored --nocapture
-      - run: npx tauri build
+      - name: Build for Linux
+        if: runner.os == 'Linux'
+        run: npx tauri build
+      # Only this step sees the credentials for Windows.
+      - name: Build and sign for Windows
+        if: runner.os == 'Windows'
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          ARTIFACT_SIGNING_ENDPOINT: ${{ secrets.ARTIFACT_SIGNING_ENDPOINT }}
+          ARTIFACT_SIGNING_ACCOUNT: ${{ secrets.ARTIFACT_SIGNING_ACCOUNT }}
+          ARTIFACT_SIGNING_PROFILE: ${{ secrets.ARTIFACT_SIGNING_PROFILE }}
+        run: ../scripts/sign-windows.sh "$CARGO_TARGET_DIR/release/bundle/nsis" npx tauri build
       - name: See whether it starts
         run: |
           if [ "$RUNNER_OS" = Linux ]; then start="xvfb-run -a"; fi
