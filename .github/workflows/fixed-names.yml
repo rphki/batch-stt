@@ -1,7 +1,7 @@
 name: Fixed installer names
 
 # The websites link to releases/latest/download/<name>, which needs names that stay the same in every
-# release. Runs on publication, because the DMG is added to the draft by hand.
+# release. Runs on publication, when the draft has all installers.
 on:
   release:
     types: [published]
