@@ -4,6 +4,9 @@
 #
 #   scripts/sign-windows.sh          signs the draft release and puts the signed installer into it
 #   scripts/sign-windows.sh v1.2.3   signs a copy of a published release into ~/Downloads, as a test
+#   scripts/sign-windows.sh --replace v1.2.3
+#                                    replaces the unsigned installer of a published release, for releases
+#                                    from before the signing. The program in it stays the same.
 #
 # Asks for the six-digit code from the app SimplySign. Certum then allows signing for about half an hour.
 # The first run also asks for the email address at Certum and keeps it in the global Git configuration.
@@ -40,6 +43,12 @@ cleanup() {
 trap cleanup EXIT
 
 # --- The release -----------------------------------------------------------------------------------
+replace=false
+if [[ "${1:-}" == --replace ]]; then
+  replace=true
+  shift
+  [[ -n "${1:-}" ]] || fail "which version? For example: $0 --replace v1.2.3"
+fi
 tag=${1:-}
 draft=false
 if [[ -z "$tag" ]]; then
@@ -48,7 +57,7 @@ if [[ -z "$tag" ]]; then
   [[ -n "$tag" ]] || fail "there is no draft release"
   [[ "$tag" != *$'\n'* ]] || fail "there is more than one draft release: $tag"
 fi
-gh release view "$tag" --json name,url,isDraft,targetCommitish,assets > "$work/release.json"
+gh release view "$tag" --json name,body,url,isDraft,targetCommitish,assets > "$work/release.json"
 release() { jq -r "$1" "$work/release.json"; }
 title=$(release .name)
 [[ "$(release .isDraft)" == "$draft" ]] || fail "$tag is a draft. Leave out the version to sign it."
@@ -139,7 +148,7 @@ openssl pkcs7 -in "$signed.sig.pem" -print_certs -noout | grep '^subject' | grep
   fail "the certificate is not the one for open source from Certum"
 
 # --- Deliver ---------------------------------------------------------------------------------------
-if ! $draft; then
+if ! $draft && ! $replace; then
   copy=$HOME/Downloads/$(basename "${installer%.exe}")-signed.exe
   cp "$signed" "$copy"
   echo "A signed copy for testing, the release is unchanged: $copy"
@@ -150,7 +159,8 @@ upload() {
   for _ in 1 2 3; do gh release upload "$tag" --clobber "$1" && return; sleep 5; done
   return 1
 }
-[[ "$(gh release view "$tag" --json isDraft --jq .isDraft)" == true ]] || fail "$tag was published in the meantime"
+[[ "$(gh release view "$tag" --json isDraft --jq .isDraft)" == "$draft" ]] || fail "$tag was published in the meantime"
+release .body > "$work/notes.md"
 while read -r name; do
   cp "$signed" "$work/release/$name"
 done <<< "$names"
@@ -168,6 +178,14 @@ for file in "$work/release"/*; do
   [[ "$(release ".assets[] | select(.name == \"$(basename "$file")\") | .digest")" == "sha256:$hash" ]] ||
     fail "$(basename "$file") in the draft is not the signed one. Start this again."
 done
+if $replace; then
+  if grep -q 'installer is not signed yet' "$work/notes.md"; then
+    sed 's/installer is not signed yet/installer is signed/' "$work/notes.md" > "$work/signed.md"
+    gh release edit "$tag" --notes-file "$work/signed.md" > /dev/null
+  fi
+  echo "Signed. The release now has the signed installer: $(gh release view "$tag" --json url --jq .url)"
+  exit
+fi
 # Always with the tag: without it GitHub replaces the tag of a draft.
 url=$(gh release edit "$tag" --tag "$tag" --title "${title#UNSIGNED }")
 echo "Signed. Check and publish the draft: $url"

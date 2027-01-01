@@ -28,7 +28,7 @@ The files with the version in their name are the same installers. Intel Macs are
 
 **Mac:** open the DMG and drag BatchSTT into *Applications*. On the first start, macOS only asks whether you want to open an app from the internet.
 
-**Windows:** the installer is not signed yet. If Windows warns, choose *More info* and *Run anyway*.
+**Windows:** the installer is signed. If Windows warns, choose *More info* and *Run anyway*.
 
 **Linux:** for example `sudo apt install ./BatchSTT-linux.deb`
 

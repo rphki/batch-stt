@@ -14,7 +14,7 @@ are no updates for older versions.
 | Latest `0.x` release | yes |
 | Older releases | no |
 
-The macOS build is signed and notarized by Apple. The Windows and Linux builds are **not signed** yet.
+The macOS build is signed and notarized by Apple, the Windows installer is signed. The Linux build is **not signed**.
 Download all of them only from this repository's
 [releases page](https://github.com/rphki/batch-stt/releases).
 
@@ -52,7 +52,7 @@ Relevant are, for example:
 
 Not in scope:
 
-- warnings from Windows because the installer is not signed,
+- warnings from Windows that the installer is not known yet (SmartScreen),
 - text, JSON and corrections being saved unencrypted beside each recording. This is intended,
 - mistakes in the transcribed text,
 - what an AI service does with the texts it was sent.
