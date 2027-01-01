@@ -15,8 +15,7 @@ listen back, correct the text and turn it into something you can use, all in one
 BatchSTT is **built for the Mac first**, because Whisper is fast on Apple chips. It also runs on
 Windows. The version for Linux is **experimental**: try it out, your mileage may vary.
 
-> **Status:** early stage (`0.x`). The Windows version is not signed yet, see
-> [Download and installation](#download-and-installation). The app is available in English and German.
+> **Status:** early stage (`0.x`). The app is available in English and German.
 
 ## Features
 
@@ -121,7 +120,8 @@ On the first start, macOS only asks whether you want to open an app from the int
 
 **Windows**
 
-Run the installer. If Windows warns, click *More info* and then *Run anyway*.
+Run the installer. It is signed by "Open Source Developer Raphael Kirchner". Windows may still warn at first,
+until enough people have downloaded the app. Click *More info* and then *Run anyway*.
 
 **Linux**
 
