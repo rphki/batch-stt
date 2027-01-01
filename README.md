@@ -216,8 +216,12 @@ and stops if it finds any. It also runs the CodeQL scan, which does not stop it.
 scanning* before you publish.
 
 The Mac version is signed and notarized if the repository has the Apple credentials as secrets, listed in
-[sign-macos.sh](scripts/sign-macos.sh). Without them it is only signed ad hoc. The Windows version is signed in the
-same way, see [sign-windows.sh](scripts/sign-windows.sh). Without the credentials it is not signed.
+[sign-macos.sh](scripts/sign-macos.sh). Without them it is only signed ad hoc.
+
+The Windows version is not signed on GitHub, so the finished draft is called UNSIGNED. On the Mac, run
+`scripts/sign-windows.sh` and enter the code from the app SimplySign. It signs the installer in the draft and removes
+the word from the title. **Never publish a draft called UNSIGNED.** To try the command without changing anything, give it a
+published version, for example `scripts/sign-windows.sh v0.4.1`.
 
 ### Technical notes
 
