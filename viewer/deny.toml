@@ -14,6 +14,7 @@ ignore = [
     { id = "RUSTSEC-2026-0724", reason = "zbus 4 via keyring on Linux, no fix, denial of service only" },
     { id = "RUSTSEC-2026-0740", reason = "zbus 4 via keyring on Linux, no fix, denial of service only" },
     { id = "RUSTSEC-2026-0741", reason = "zvariant 4 via keyring on Linux, no fix, denial of service only" },
+    { id = "RUSTSEC-2026-0752", reason = "zbus 4 via keyring on Linux, no fix, only affects D-Bus services, keyring is a client" },
 ]
 
 # Only permissive licenses compatible with Apache-2.0.
