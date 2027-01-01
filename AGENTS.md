@@ -8,10 +8,10 @@ What the app does and how to build it is in [README.md](README.md).
 
 ## Releases
 
-When the maintainer asks for a release, follow [Publishing a new version](README.md#publishing-a-new-version). The maintainer only has to click twice, so always give the links:
+When the maintainer asks for a release, follow [Publishing a new version](README.md#publishing-a-new-version). The maintainer only has to click twice and run one command, so always give the links:
 
 1. Prepare the new version as a pull request and send its link. The version is in `viewer/package.json`, `viewer/package-lock.json`, `viewer/src-tauri/tauri.conf.json`, the four `Cargo.toml` files of the app (`ai`, `core`, `src-tauri`, `whisper`) and `viewer/Cargo.lock`. Write `RELEASE_NOTES.md` anew, its first line is `# BatchSTT <version>`. Merging the pull request starts the build by itself.
-2. When the draft is no longer called INCOMPLETE, send its link. The maintainer checks it and clicks *Publish release*, which creates the tag. Never push a tag yourself.
+2. When the draft is no longer called INCOMPLETE, it is called UNSIGNED. Send its link and ask the maintainer to run `scripts/sign-windows.sh` on the Mac, which signs the Windows installer and needs a code from their phone. The maintainer then checks the draft and clicks *Publish release*, which creates the tag. Never push a tag yourself.
 
 Never offer a prefilled `releases/new` link: it publishes an empty release at once, and the download links of the websites (`releases/latest/download/…`) then lead nowhere.
 

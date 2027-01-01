@@ -1,84 +1,173 @@
 #!/usr/bin/env bash
-# Runs a Tauri build for Windows and has it signed by Microsoft Artifact Signing, if the credentials are
-# there. Needs a GitHub runner with Windows and its Bash.
+# Signs the Windows installer of a release on the maintainer's Mac, with the certificate "Open Source Code
+# Signing in the Cloud" from Certum. GitHub builds the program, this only adds the signatures.
 #
-#   scripts/sign-windows.sh <folder of the installer> <build command...>
+#   scripts/sign-windows.sh          signs the draft release and puts the signed installer into it
+#   scripts/sign-windows.sh v1.2.3   signs a copy of a published release into ~/Downloads, as a test
 #
-# The build command must end with options of `tauri build`, because `--config <file>` is added to it.
+# Asks for the six-digit code from the app SimplySign. Certum then allows signing for about half an hour.
+# The first run also asks for the email address at Certum and keeps it in the global Git configuration.
 #
-# Credentials, on GitHub from the secrets of the same names:
-#   AZURE_TENANT_ID            directory (tenant) ID
-#   AZURE_CLIENT_ID            application (client) ID of the app registration that may sign
-#   AZURE_CLIENT_SECRET        its client secret, which expires
-#   ARTIFACT_SIGNING_ENDPOINT  address for the region of the account, https://weu.codesigning.azure.net
-#                              for West Europe
-#   ARTIFACT_SIGNING_ACCOUNT   name of the Artifact Signing account
-#   ARTIFACT_SIGNING_PROFILE   name of its certificate profile
-#
-# Without any of them the build is not signed. With some of them it fails.
-#
-# To change the provider, replace the names of the credentials and the part "Provider" below.
+# Needs: brew install jsign makensis sevenzip, and gh, jq and Rust. Never publishes anything.
 #
 # The maintainer's Tauri projects share this file. Keep it identical in all of them.
 set -euo pipefail
 
-folder=$1
-shift
+fail() { echo "Error: $*" >&2; exit 1; }
 
-names=(AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET
-  ARTIFACT_SIGNING_ENDPOINT ARTIFACT_SIGNING_ACCOUNT ARTIFACT_SIGNING_PROFILE)
-missing=()
-for name in "${names[@]}"; do
-  [[ -n "${!name:-}" ]] || missing+=("$name")
+cd "$(dirname "$0")/.."
+root=$PWD
+target=x86_64-pc-windows-msvc
+# The folder with package.json, next to src-tauri.
+app=.
+[[ -d src-tauri ]] || app=viewer
+
+for tool in jsign makensis gh jq cargo openssl; do
+  command -v "$tool" > /dev/null || fail "$tool is missing, see the top of $0"
 done
+unpack=$(command -v 7zz || command -v 7z) || fail "7zz is missing: brew install sevenzip"
+# The login below is written to where Jsign 7.7 keeps its own. Check both when raising this.
+[[ "$(jsign --version 2> /dev/null)" == *" 7.7"* ]] ||
+  fail "this was written for Jsign 7.7, found: $(jsign --version 2> /dev/null)"
+tauri=$root/$app/node_modules/.bin/tauri
+[[ -x "$tauri" ]] || fail "the packages are missing, install them in $root/$app"
 
-if (( ${#missing[@]} == ${#names[@]} )); then
-  unset "${names[@]}"
-  echo "::warning::No credentials for signing: this Windows build is not signed."
-  exec "$@"
+work=$(mktemp -d)
+cleanup() {
+  git -C "$root" worktree remove --force "$work/source" 2> /dev/null || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+# --- The release -----------------------------------------------------------------------------------
+tag=${1:-}
+draft=false
+if [[ -z "$tag" ]]; then
+  draft=true
+  tag=$(gh release list --limit 20 --json tagName,isDraft --jq '.[] | select(.isDraft) | .tagName')
+  [[ -n "$tag" ]] || fail "there is no draft release"
+  [[ "$tag" != *$'\n'* ]] || fail "there is more than one draft release: $tag"
 fi
-if (( ${#missing[@]} )); then
-  echo "::error::Missing credentials for signing: ${missing[*]}"
-  exit 1
+gh release view "$tag" --json name,url,isDraft,targetCommitish,assets > "$work/release.json"
+release() { jq -r "$1" "$work/release.json"; }
+title=$(release .name)
+[[ "$(release .isDraft)" == "$draft" ]] || fail "$tag is a draft. Leave out the version to sign it."
+[[ "$title" != INCOMPLETE* ]] || fail "the draft is not complete yet: $(release .url)"
+
+# The same installer under one or more names.
+names=$(release '.assets[].name | select(endswith("-setup.exe"))')
+[[ -n "$names" ]] || fail "$tag has no installer for Windows"
+echo "Signing $title"
+mkdir "$work/release"
+gh release download "$tag" --dir "$work/release" --pattern '*-setup.exe'
+installer=
+while read -r name; do
+  installer=${installer:-$work/release/$name}
+  cmp -s "$installer" "$work/release/$name" || fail "the installers in $tag differ from each other"
+done <<< "$names"
+
+# The configuration of the installer has to be from the same commit as the program.
+if $draft; then commit=$(release .targetCommitish); else commit=refs/tags/$tag; fi
+git fetch -q origin "$commit"
+git worktree add -q --detach "$work/source" FETCH_HEAD
+version=$(jq -r .version "$app/node_modules/@tauri-apps/cli/package.json")
+locked=$(grep -hA1 "@tauri-apps/cli[@\"]" "$work/source/$app"/*lock* || true)
+[[ "$locked" == *"$version"* ]] ||
+  fail "$tag was built with another version of Tauri than $version. Update the packages in $root/$app."
+
+"$unpack" x -y -o"$work/before" "$installer" > /dev/null
+program=$(cd "$work/before" && ls ./*.exe | grep -v uninstall || true)
+[[ -f "$work/before/$program" ]] || fail "expected one program in the installer, found: $program"
+
+# --- Log in to Certum ------------------------------------------------------------------------------
+server=https://cloudsign.webnotarius.pl
+email=$(git config --global certum.email || true)
+if [[ -z "$email" ]]; then
+  read -rp "Email address at Certum (SimplySign): " email
+  [[ "$email" == *@* ]] || fail "this is no email address"
+  git config --global certum.email "$email"
+fi
+cache=$HOME/Library/Caches/jsign/certumcloud
+[[ "$(uname)" == Darwin ]] || cache=$HOME/.cache/jsign/certumcloud
+token=$cache/$(printf '%s|%s' "$server" "$email" | openssl dgst -sha1 | awk '{print $NF}').json
+now=$(date +%s)
+# Ten minutes are more than enough for one app, so one code lasts for several.
+if ! jq -e --argjson now "$now" '.expiration > ($now + 600) * 1000' "$token" > /dev/null 2>&1; then
+  read -rp "Code from SimplySign: " code
+  code=${code// /}
+  [[ "$code" =~ ^[0-9]{6}$ ]] || fail "the code has six digits"
+  # Through stdin, so that the code does not appear in the list of processes.
+  answer=$(printf %s "$code" | curl -sS "$server/idp/oauth2.0/accessToken" \
+    --data grant_type=password --data client_id=INjfTzBSJ1b18LwtIkCZ \
+    --data-urlencode "username=$email" --data-urlencode password@-)
+  if ! jq -e '.access_token | strings' <<< "$answer" > /dev/null 2>&1; then
+    reason=$(jq -r '.error // "no reason given"' <<< "$answer" 2> /dev/null || echo "unknown answer")
+    fail "Certum refused the login ($reason). Each code works only once, so wait for the next one. \
+If the address $email is wrong: git config --global --unset certum.email"
+  fi
+  mkdir -p "$cache"
+  (umask 077; rm -f "$token"
+    jq --argjson now "$now" '{access_token, expiration: (($now + (.expires_in // 900) - 30) * 1000)}' \
+      <<< "$answer" > "$token")
+  unset code answer
 fi
 
-# With forward slashes, which Windows programs, JSON and Bash all understand.
-work=$(cygpath -m "$(mktemp -d)")
-trap 'rm -rf "$work"' EXIT
-
-signtool=$(printf '%s\n' "/c/Program Files (x86)/Windows Kits/10/bin/"10.*/x64/signtool.exe | sort -V | tail -1)
-[[ -x "$signtool" ]] || { echo "::error::signtool.exe not found"; exit 1; }
-signtool=$(cygpath -m "$signtool")
-
-# --- Provider: sets the arguments for signtool -----------------------------------------------------
-version=1.0.151
-curl -sSfLo "$work/client.zip" "https://api.nuget.org/v3-flatcontainer/microsoft.artifactsigning.client/$version/microsoft.artifactsigning.client.$version.nupkg"
-echo "35375a4bc4e1102da729fc3d8d9925f774c3baae6b8b7ff6398d948ca9ab0d8a *$work/client.zip" | sha256sum -c
-7z x -y -o"$work/client" "$work/client.zip" > /dev/null
-# Only the credentials from the environment, nothing the machine may offer.
-jq -n '{
-  Endpoint: env.ARTIFACT_SIGNING_ENDPOINT,
-  CodeSigningAccountName: env.ARTIFACT_SIGNING_ACCOUNT,
-  CertificateProfileName: env.ARTIFACT_SIGNING_PROFILE,
-  ExcludeCredentials: ["ManagedIdentityCredential", "WorkloadIdentityCredential",
-    "SharedTokenCacheCredential", "VisualStudioCredential", "VisualStudioCodeCredential",
-    "AzureCliCredential", "AzurePowerShellCredential", "AzureDeveloperCliCredential",
-    "InteractiveBrowserCredential"]
-}' > "$work/metadata.json"
-sign=(/fd SHA256 /tr http://timestamp.acs.microsoft.com /td SHA256
-  /dlib "$work/client/bin/x64/Azure.CodeSigning.Dlib.dll" /dmdf "$work/metadata.json")
-# ---------------------------------------------------------------------------------------------------
-
+# --- Sign and pack ---------------------------------------------------------------------------------
 # Tauri runs this for the program, the plugins of the installer, the uninstaller and the installer.
-# The variable keeps Git Bash from taking options such as /fd for paths.
-MSYS2_ARG_CONV_EXCL='*' jq -n '{bundle: {windows: {signCommand: {cmd: $ARGS.positional[0], args: $ARGS.positional[1:]}}}}' \
-  --args "$signtool" sign "${sign[@]}" %1 > "$work/tauri.json"
+# 0 is no valid seed: without a login, Jsign stops instead of sending Certum a wrong code.
+jq -n '{bundle: {windows: {signCommand: {cmd: "jsign", args: $ARGS.positional}}}}' --args -- \
+  --storetype CERTUMCLOUD --storepass "$email|0" --alg SHA-256 --replace --quiet \
+  --tsaurl http://time.certum.pl --tsmode RFC3161 --tsretries 5 --tsretrywait 5 %1 > "$work/tauri.json"
 
-"$@" --config "$work/tauri.json"
+export CARGO_TARGET_DIR=$work/target
+mkdir -p "$CARGO_TARGET_DIR/$target/release"
+cp "$work/before/$program" "$CARGO_TARGET_DIR/$target/release/"
+(cd "$work/source/$app" && "$tauri" bundle --target "$target" --bundles nsis --config "$work/tauri.json")
+signed=$(ls "$CARGO_TARGET_DIR/$target/release/bundle/nsis/"*-setup.exe)
+[[ -f "$signed" ]] || fail "expected one installer, found: $signed"
 
-# Check what users will download, not what the build says.
-shopt -s nullglob
-installers=("$folder"/*-setup.exe)
-(( ${#installers[@]} == 1 )) || { echo "::error::Expected one installer in $folder, found ${#installers[@]}"; exit 1; }
-# /pa: the rules for programs. /tw: a warning, which also fails here, if the time stamp is missing.
-MSYS2_ARG_CONV_EXCL='*' "$signtool" verify /pa /tw /v "$(cygpath -m "${installers[0]}")"
+# --- Check what users will download ----------------------------------------------------------------
+"$unpack" x -y -o"$work/after" "$signed" > /dev/null
+list() { (cd "$1" && find . -type f ! -name uninstall.exe | sort); }
+diff <(list "$work/before") <(list "$work/after") || fail "the new installer contains other files"
+for file in "$signed" "$work/after/$program" "$work/after/uninstall.exe"; do
+  rm -f "$file".sig*
+  jsign extract --format PEM "$file" > /dev/null || fail "$(basename "$file") is not signed"
+done
+echo "Signed by:"
+openssl pkcs7 -in "$signed.sig.pem" -print_certs -noout | grep '^subject' | grep -i 'open source developer' ||
+  fail "the certificate is not the one for open source from Certum"
+
+# --- Deliver ---------------------------------------------------------------------------------------
+if ! $draft; then
+  copy=$HOME/Downloads/$(basename "${installer%.exe}")-signed.exe
+  cp "$signed" "$copy"
+  echo "A signed copy for testing, the release is unchanged: $copy"
+  exit
+fi
+
+upload() {
+  for _ in 1 2 3; do gh release upload "$tag" --clobber "$1" && return; sleep 5; done
+  return 1
+}
+[[ "$(gh release view "$tag" --json isDraft --jq .isDraft)" == true ]] || fail "$tag was published in the meantime"
+while read -r name; do
+  cp "$signed" "$work/release/$name"
+done <<< "$names"
+if jq -e 'any(.assets[]; .name == "SHA256SUMS")' "$work/release.json" > /dev/null; then
+  gh release download "$tag" --dir "$work" --pattern SHA256SUMS
+  { grep -v -- '-setup\.exe$' "$work/SHA256SUMS"; (cd "$work/release" && shasum -a 256 ./*-setup.exe | sed 's|\./||'); } |
+    sort -k2 > "$work/release/SHA256SUMS"
+fi
+for file in "$work/release"/*; do
+  upload "$file" || fail "the upload of $(basename "$file") failed. Start this again."
+done
+gh release view "$tag" --json assets > "$work/release.json"
+for file in "$work/release"/*; do
+  hash=$(shasum -a 256 "$file" | cut -d' ' -f1)
+  [[ "$(release ".assets[] | select(.name == \"$(basename "$file")\") | .digest")" == "sha256:$hash" ]] ||
+    fail "$(basename "$file") in the draft is not the signed one. Start this again."
+done
+# Always with the tag: without it GitHub replaces the tag of a draft.
+url=$(gh release edit "$tag" --tag "$tag" --title "${title#UNSIGNED }")
+echo "Signed. Check and publish the draft: $url"

@@ -29,6 +29,24 @@ needs:
     path: viewer
     check: test -d node_modules
     install: npm install
+  - name: Jsign 7.7
+    why: signing the Windows installer
+    check: jsign --version | grep -qF 7.7
+    install:
+      mac: brew install jsign
+    optional: true
+  - name: makensis
+    why: signing the Windows installer
+    check: command -v makensis
+    install:
+      mac: brew install makensis
+    optional: true
+  - name: 7-Zip
+    why: signing the Windows installer
+    check: command -v 7zz
+    install:
+      mac: brew install sevenzip
+    optional: true
 
 # Files outside Git that the dashboard backs up. Only their names appear here.
 files:
